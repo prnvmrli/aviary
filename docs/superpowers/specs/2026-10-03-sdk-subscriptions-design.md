@@ -93,7 +93,7 @@ ALTER TABLE packages ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT '
 
 CREATE TABLE IF NOT EXISTS subscriptions (
   user_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  package_name TEXT   NOT NULL REFERENCES packages(name) ON DELETE CASCADE,
+  package_name TEXT   NOT NULL,  -- no FK: packages live in the meta store's schema; packages are never deleted
   status       TEXT   NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'active')),
   expires_at   TIMESTAMPTZ,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -167,8 +167,9 @@ Unknown package: 404 as today.
 | Endpoint | client | developer | admin |
 |---|---|---|---|
 | `GET /webapi/packages` | `catalog` packages only, each with `subscription` field | All | All |
-| `GET /webapi/package/<name>/<version>` | Non-`catalog` packages → 404; others include `subscription` | All | All |
+| `GET /webapi/package/<name>/<version>` | Non-`catalog` packages → 404; others include `subscription`; `uploaders` is empty for clients | All | All |
 | `POST /webapi/subscriptions/<name>` | Request / renew. 404 for non-`catalog` or unknown packages | 403 | 403 |
+| `GET /webapi/subscriptions` | Own subscriptions (dashboard table) | Own (empty) | Own (empty) |
 | `POST /admin/tokens` | Revoke existing live token and create a new one in one transaction. Forced `can_download=true, can_publish=false, expires_at=NULL`; body fields ignored. Own account only | As today; `can_publish` honoured | Forced `can_publish=false`. May create for other existing users |
 | `POST /admin/users` | 403 | 403 | Create user `{email, password, role}` |
 | `POST /admin/users/<id>/password` | 403 | 403 | Reset password `{password}` |
@@ -206,6 +207,7 @@ Customer `/dashboard`: masked token with last-used time and **Rotate token**, se
 - Remove the Google OAuth upload path in `_getUploaderEmail` (`googleapisProxy`, `Oauth2Api`), the `googleapis` dependency, and the `unpub_auth/` package (and its workspace entry).
 - Remove `isValidToken()` and `ownerByToken()` from `TokenStore` and `PostgreSqlTokenStore` (no callers).
 - Delete `unpub-tokens.db` and `../unpub_sqlite-master/`.
+- Delete `tool/create_token.dart` and `tool/revoke_token.dart` (they relied on auto-creating developer users; the admin UI and first-admin bootstrap replace them).
 - Update `README.md` auth section to match this design.
 
 Out of scope, separate follow-up: the legacy embedded UI (`unpub/lib/src/static/`, ~17.8k lines) and `unpub_aws/`.
