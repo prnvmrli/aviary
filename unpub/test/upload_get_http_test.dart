@@ -11,7 +11,7 @@ import 'package:unpub/unpub.dart' as unpub;
 import 'utils.dart';
 
 void main() {
-  late PostgreSQLConnection db;
+  late Connection db;
   late HttpServer server;
   late Uri baseUri;
   late Directory packageDir;

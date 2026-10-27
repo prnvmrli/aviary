@@ -16,4 +16,3 @@ void main() {
     expect(cubit.state, ThemeMode.light);
   });
 }
-

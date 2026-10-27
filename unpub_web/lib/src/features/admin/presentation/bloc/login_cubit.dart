@@ -55,7 +55,10 @@ class LoginCubit extends Cubit<LoginState> {
     final password = state.password;
     if (email.isEmpty || password.isEmpty) {
       emit(
-        state.copyWith(errorType: LoginErrorType.emptyCredentials, success: false),
+        state.copyWith(
+          errorType: LoginErrorType.emptyCredentials,
+          success: false,
+        ),
       );
       return;
     }

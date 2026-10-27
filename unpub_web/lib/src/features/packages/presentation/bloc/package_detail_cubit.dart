@@ -24,14 +24,12 @@ class PackageDetailError extends PackageDetailState {
 }
 
 class PackageDetailCubit extends Cubit<PackageDetailState> {
-  PackageDetailCubit(this._packagesRepository) : super(const PackageDetailLoading());
+  PackageDetailCubit(this._packagesRepository)
+    : super(const PackageDetailLoading());
 
   final PackagesRepository _packagesRepository;
 
-  Future<void> load({
-    required String name,
-    required String version,
-  }) async {
+  Future<void> load({required String name, required String version}) async {
     emit(const PackageDetailLoading());
     try {
       final result = await _packagesRepository.fetchPackage(name, version);

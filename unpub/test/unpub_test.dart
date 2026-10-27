@@ -10,7 +10,7 @@ import 'utils.dart';
 import 'package:unpub/unpub.dart';
 
 main() {
-  late PostgreSQLConnection _db;
+  late Connection _db;
   late HttpServer _server;
 
   setUpAll(() async {

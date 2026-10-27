@@ -5,17 +5,18 @@ import 'package:postgres/postgres.dart';
 import 'package:unpub/src/models.dart';
 
 import 'meta_store.dart';
+import 'postgresql_connection.dart';
 
 final packageTable = 'packages';
 final statsTable = 'package_stats';
 
 class PostgreSqlMetaStore extends MetaStore {
-  final PostgreSQLConnection _db;
+  final Connection _db;
   final Future<void> _ready;
 
   PostgreSqlMetaStore(this._db) : _ready = _ensureSchema(_db);
 
-  static Future<void> _ensureSchema(PostgreSQLConnection db) async {
+  static Future<void> _ensureSchema(Connection db) async {
     await db.query('''
       CREATE TABLE IF NOT EXISTS $packageTable (
         name TEXT PRIMARY KEY,
@@ -93,7 +94,9 @@ class PostgreSqlMetaStore extends MetaStore {
       substitutionValues: {
         'name': name,
         'versions': jsonEncode([_jsonCompatible(version.toJson())]),
-        'uploaders': version.uploader == null ? <String>[] : [version.uploader!],
+        'uploaders': version.uploader == null
+            ? <String>[]
+            : [version.uploader!],
         'created_at': version.createdAt.toUtc(),
         'updated_at': version.createdAt.toUtc(),
       },
@@ -229,7 +232,7 @@ class PostgreSqlMetaStore extends MetaStore {
     }
   }
 
-  UnpubPackage _rowToPackage(PostgreSQLResultRow row) {
+  UnpubPackage _rowToPackage(ResultRow row) {
     final versionsValue = row[1];
     final versionsJson = versionsValue is String
         ? (jsonDecode(versionsValue) as List<dynamic>)

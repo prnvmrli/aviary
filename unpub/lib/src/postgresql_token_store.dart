@@ -5,15 +5,16 @@ import 'package:bcrypt/bcrypt.dart';
 import 'package:crypto/crypto.dart';
 import 'package:postgres/postgres.dart';
 
+import 'postgresql_connection.dart';
 import 'token_store.dart';
 
 class PostgreSqlTokenStore implements TokenStore {
-  final PostgreSQLConnection _db;
+  final Connection _db;
   final Future<void> _ready;
 
   PostgreSqlTokenStore(this._db) : _ready = _ensureSchema(_db);
 
-  static Future<void> _ensureSchema(PostgreSQLConnection db) async {
+  static Future<void> _ensureSchema(Connection db) async {
     await db.query(r'''
       DO $$
       BEGIN
@@ -433,7 +434,7 @@ class PostgreSqlTokenStore implements TokenStore {
     );
   }
 
-  Future<PostgreSQLResultRow> _storeTokenRecord({
+  Future<ResultRow> _storeTokenRecord({
     required String token,
     required int userId,
     required bool canDownload,

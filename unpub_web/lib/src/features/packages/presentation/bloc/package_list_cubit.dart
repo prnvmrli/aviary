@@ -24,7 +24,8 @@ class PackageListError extends PackageListState {
 }
 
 class PackageListCubit extends Cubit<PackageListState> {
-  PackageListCubit(this._packagesRepository) : super(const PackageListLoading());
+  PackageListCubit(this._packagesRepository)
+    : super(const PackageListLoading());
 
   final PackagesRepository _packagesRepository;
 

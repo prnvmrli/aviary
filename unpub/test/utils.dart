@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart';
 import 'package:path/path.dart' as path;
 import 'package:http/http.dart' as http;
 import 'package:unpub/unpub.dart' as unpub;
+import 'package:unpub/unpub.dart';
 import 'package:postgres/postgres.dart';
 
 final notExistingPacakge = 'not_existing_package';
@@ -32,9 +33,7 @@ String resolveTestDatabaseUri({String? databaseName}) {
   return baseUri.replace(path: '/$safeDbName').toString();
 }
 
-Future<PostgreSQLConnection> openTestDb({
-  String databaseName = 'dart_pub_test',
-}) async {
+Future<Connection> openTestDb({String databaseName = 'dart_pub_test'}) async {
   await ensureTestDatabase(databaseName);
   return unpub.openPostgreSqlConnection(
     resolveTestDatabaseUri(databaseName: databaseName),
@@ -62,12 +61,12 @@ Future<void> ensureTestDatabase(String databaseName) async {
   }
 }
 
-Future<void> resetMetaTables(PostgreSQLConnection db) async {
+Future<void> resetMetaTables(Connection db) async {
   await db.query('DROP TABLE IF EXISTS ${unpub.statsTable}');
   await db.query('DROP TABLE IF EXISTS ${unpub.packageTable}');
 }
 
-Future<HttpServer> createServer(String opEmail, PostgreSQLConnection db) async {
+Future<HttpServer> createServer(String opEmail, Connection db) async {
   final store = unpub.PostgreSqlMetaStore(db);
 
   var app = unpub.App(

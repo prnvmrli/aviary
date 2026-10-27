@@ -40,12 +40,9 @@ class PackageListPage extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return BlocProvider(
       key: ValueKey('list-$page-${searchQuery ?? ''}'),
-      create: (_) => PackageListCubit(packagesRepository)
-        ..load(
-          size: size,
-          page: page,
-          searchQuery: searchQuery,
-        ),
+      create: (_) =>
+          PackageListCubit(packagesRepository)
+            ..load(size: size, page: page, searchQuery: searchQuery),
       child: AppScaffold(
         authSession: authSession,
         searchQuery: searchQuery,
@@ -78,7 +75,10 @@ class PackageListPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: scheme.surfaceContainer,
                             borderRadius: BorderRadius.circular(999),
@@ -93,16 +93,21 @@ class PackageListPage extends StatelessWidget {
                         Expanded(
                           child: ListView.separated(
                             itemCount: data.packages.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 10),
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
                             itemBuilder: (_, index) {
                               final package = data.packages[index];
                               return FadeSlideIn(
                                 key: ValueKey(package.name),
-                                duration: Duration(milliseconds: 220 + (index * 30)),
+                                duration: Duration(
+                                  milliseconds: 220 + (index * 30),
+                                ),
                                 child: Card(
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(16),
-                                    onTap: () => context.go('/packages/${Uri.encodeComponent(package.name)}'),
+                                    onTap: () => context.go(
+                                      '/packages/${Uri.encodeComponent(package.name)}',
+                                    ),
                                     child: Padding(
                                       padding: const EdgeInsets.all(16),
                                       child: Row(
@@ -111,9 +116,13 @@ class PackageListPage extends StatelessWidget {
                                             width: 40,
                                             height: 40,
                                             decoration: BoxDecoration(
-                                              borderRadius: BorderRadius.circular(10),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
                                               gradient: const LinearGradient(
-                                                colors: [Color(0xFF0059A8), Color(0xFF14A2E2)],
+                                                colors: [
+                                                  Color(0xFF0059A8),
+                                                  Color(0xFF14A2E2),
+                                                ],
                                               ),
                                             ),
                                             child: const Icon(
@@ -125,32 +134,46 @@ class PackageListPage extends StatelessWidget {
                                           const SizedBox(width: 12),
                                           Expanded(
                                             child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
                                               children: [
                                                 Text(
                                                   package.name,
-                                                  style: Theme.of(context).textTheme.titleMedium,
+                                                  style: Theme.of(
+                                                    context,
+                                                  ).textTheme.titleMedium,
                                                 ),
                                                 const SizedBox(height: 4),
                                                 Text(
-                                                  package.description ?? l10n.noDescription,
+                                                  package.description ??
+                                                      l10n.noDescription,
                                                   maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
                                               ],
                                             ),
                                           ),
                                           const SizedBox(width: 10),
                                           AnimatedContainer(
-                                            duration: const Duration(milliseconds: 220),
-                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                            duration: const Duration(
+                                              milliseconds: 220,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 6,
+                                            ),
                                             decoration: BoxDecoration(
                                               color: scheme.secondaryContainer,
-                                              borderRadius: BorderRadius.circular(999),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
                                             ),
                                             child: Text(
                                               package.latest,
-                                              style: TextStyle(color: scheme.onSecondaryContainer),
+                                              style: TextStyle(
+                                                color:
+                                                    scheme.onSecondaryContainer,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -173,11 +196,15 @@ class PackageListPage extends StatelessWidget {
                                       : () {
                                           final query = searchQuery?.trim();
                                           final params = <String, String>{};
-                                          if (query != null && query.isNotEmpty) params['q'] = query;
-                                          if (index > 0) params['page'] = '$index';
+                                          if (query != null && query.isNotEmpty)
+                                            params['q'] = query;
+                                          if (index > 0)
+                                            params['page'] = '$index';
                                           final uri = Uri(
                                             path: '/packages',
-                                            queryParameters: params.isEmpty ? null : params,
+                                            queryParameters: params.isEmpty
+                                                ? null
+                                                : params,
                                           );
                                           context.go(uri.toString());
                                         },

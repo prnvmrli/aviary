@@ -31,4 +31,3 @@ class FadeSlideIn extends StatelessWidget {
     );
   }
 }
-

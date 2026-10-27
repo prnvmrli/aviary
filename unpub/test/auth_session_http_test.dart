@@ -6,12 +6,13 @@ import 'package:http/http.dart' as http;
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 import 'package:unpub/unpub.dart' as unpub;
+import 'package:unpub/unpub.dart';
 import 'utils.dart';
 
 void main() {
   late HttpServer server;
   late Uri baseUri;
-  late PostgreSQLConnection db;
+  late Connection db;
   late unpub.PostgreSqlTokenStore tokenStore;
 
   setUpAll(() async {

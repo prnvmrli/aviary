@@ -28,4 +28,3 @@ class PackagesRepository {
     return WebapiDetailView.fromJson(response['data'] as Map<String, dynamic>);
   }
 }
-

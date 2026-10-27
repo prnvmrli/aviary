@@ -15,10 +15,7 @@ Future<void> runUnpubApp() async {
 }
 
 class UnpubApp extends StatelessWidget {
-  const UnpubApp({
-    required this.dependencies,
-    super.key,
-  });
+  const UnpubApp({required this.dependencies, super.key});
 
   final AppDependencies dependencies;
 
@@ -78,7 +75,9 @@ class UnpubApp extends StatelessWidget {
         secondary: accentColor,
         surface: isDark ? const Color(0xFF141A23) : const Color(0xFFFFFFFF),
       ),
-      scaffoldBackgroundColor: isDark ? const Color(0xFF0C1118) : const Color(0xFFF3F7FB),
+      scaffoldBackgroundColor: isDark
+          ? const Color(0xFF0C1118)
+          : const Color(0xFFF3F7FB),
       cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
@@ -92,9 +91,7 @@ class UnpubApp extends StatelessWidget {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: isDark ? const Color(0xFF1A2330) : Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }

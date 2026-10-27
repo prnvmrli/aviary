@@ -1,8 +1,22 @@
-import 'dart:io';
-
 import 'package:postgres/postgres.dart';
 
-PostgreSQLConnection createPostgreSqlConnection(String connectionUri) {
+/// ponytail: keeps the stores' v2-style `query(sql, substitutionValues:)`
+/// calls on postgres v3. Parameters go out untyped, so Postgres infers each
+/// one from the column or cast it lands in. Never pass unused keys: v3
+/// rejects superfluous variables.
+extension NamedQuery on Session {
+  Future<Result> query(
+    String sql, {
+    Map<String, Object?> substitutionValues = const {},
+  }) {
+    if (substitutionValues.isEmpty) {
+      return execute(sql);
+    }
+    return execute(Sql.named(sql), parameters: substitutionValues);
+  }
+}
+
+Future<Connection> openPostgreSqlConnection(String connectionUri) {
   final uri = Uri.parse(connectionUri);
   final scheme = uri.scheme.toLowerCase();
   if (scheme != 'postgres' && scheme != 'postgresql') {
@@ -27,81 +41,23 @@ PostgreSQLConnection createPostgreSqlConnection(String connectionUri) {
       : null;
 
   final sslMode = uri.queryParameters['sslmode']?.toLowerCase();
-  final useSSL =
+  final useSsl =
       sslMode != null &&
       sslMode != 'disable' &&
       sslMode != 'allow' &&
       sslMode != 'prefer';
 
-  return PostgreSQLConnection(
-    uri.host.isEmpty ? 'localhost' : uri.host,
-    uri.hasPort ? uri.port : 5432,
-    databaseName,
-    username: username,
-    password: password,
-    useSSL: useSSL,
-    timeZone: 'UTC',
+  return Connection.open(
+    Endpoint(
+      host: uri.host.isEmpty ? 'localhost' : uri.host,
+      port: uri.hasPort ? uri.port : 5432,
+      database: databaseName,
+      username: username,
+      password: password,
+    ),
+    settings: ConnectionSettings(
+      sslMode: useSsl ? SslMode.require : SslMode.disable,
+      timeZone: 'UTC',
+    ),
   );
-}
-
-Future<PostgreSQLConnection> openPostgreSqlConnection(
-  String connectionUri,
-) async {
-  final connection = createPostgreSqlConnection(connectionUri);
-  await connection.open();
-  return connection;
-}
-
-PostgreSQLConnection createPostgreSqlConnectionFromEnv({
-  Map<String, String>? env,
-}) {
-  final source = env ?? Platform.environment;
-  final host = source['PGHOST']?.trim();
-  final portRaw = source['PGPORT']?.trim();
-  final database = source['PGDATABASE']?.trim();
-  final username = source['PGUSER']?.trim();
-  final password = source['PGPASSWORD']?.trim();
-
-  if (host == null || host.isEmpty) {
-    throw ArgumentError('Missing PGHOST');
-  }
-  if (database == null || database.isEmpty) {
-    throw ArgumentError('Missing PGDATABASE');
-  }
-  if (username == null || username.isEmpty) {
-    throw ArgumentError('Missing PGUSER');
-  }
-  if (password == null || password.isEmpty) {
-    throw ArgumentError('Missing PGPASSWORD');
-  }
-
-  final port = int.tryParse(portRaw ?? '');
-  if (port == null) {
-    throw ArgumentError('Invalid or missing PGPORT');
-  }
-
-  return PostgreSQLConnection(
-    host,
-    port,
-    database,
-    username: username,
-    password: password,
-    timeZone: 'UTC',
-  );
-}
-
-Future<PostgreSQLConnection> openPostgreSqlConnectionFromEnv({
-  Map<String, String>? env,
-}) async {
-  final connection = createPostgreSqlConnectionFromEnv(env: env);
-  await connection.open();
-  return connection;
-}
-
-Future<List<PostgreSQLResultRow>> runPostgreSqlQuery({
-  required PostgreSQLConnection connection,
-  required String sql,
-  Map<String, dynamic>? params,
-}) {
-  return connection.query(sql, substitutionValues: params);
 }

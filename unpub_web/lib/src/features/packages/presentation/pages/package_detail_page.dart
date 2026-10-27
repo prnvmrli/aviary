@@ -38,11 +38,9 @@ class PackageDetailPage extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return BlocProvider(
       key: ValueKey('detail-$name-$version'),
-      create: (_) => PackageDetailCubit(packagesRepository)
-        ..load(
-          name: name,
-          version: version,
-        ),
+      create: (_) =>
+          PackageDetailCubit(packagesRepository)
+            ..load(name: name, version: version),
       child: AppScaffold(
         authSession: authSession,
         searchQuery: null,
@@ -77,7 +75,10 @@ class PackageDetailPage extends StatelessWidget {
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(12),
                                         gradient: const LinearGradient(
-                                          colors: [Color(0xFF0059A8), Color(0xFF14A2E2)],
+                                          colors: [
+                                            Color(0xFF0059A8),
+                                            Color(0xFF14A2E2),
+                                          ],
                                         ),
                                       ),
                                       child: const Icon(
@@ -89,7 +90,9 @@ class PackageDetailPage extends StatelessWidget {
                                     Expanded(
                                       child: Text(
                                         package.name,
-                                        style: Theme.of(context).textTheme.headlineSmall,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.headlineSmall,
                                       ),
                                     ),
                                     Container(
@@ -99,11 +102,15 @@ class PackageDetailPage extends StatelessWidget {
                                       ),
                                       decoration: BoxDecoration(
                                         color: scheme.secondaryContainer,
-                                        borderRadius: BorderRadius.circular(999),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
                                       ),
                                       child: Text(
                                         package.version,
-                                        style: TextStyle(color: scheme.onSecondaryContainer),
+                                        style: TextStyle(
+                                          color: scheme.onSecondaryContainer,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -113,7 +120,9 @@ class PackageDetailPage extends StatelessWidget {
                                 const SizedBox(height: 16),
                                 Text(
                                   l10n.versions,
-                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                                 const SizedBox(height: 8),
                                 Wrap(

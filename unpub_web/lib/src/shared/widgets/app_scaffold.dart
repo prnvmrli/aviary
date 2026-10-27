@@ -28,8 +28,16 @@ class AppScaffold extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: isDark
-                      ? const [Color(0xFF0C1118), Color(0xFF101825), Color(0xFF131E2D)]
-                      : const [Color(0xFFF2F7FD), Color(0xFFEEF4FA), Color(0xFFF8FAFD)],
+                      ? const [
+                          Color(0xFF0C1118),
+                          Color(0xFF101825),
+                          Color(0xFF131E2D),
+                        ]
+                      : const [
+                          Color(0xFFF2F7FD),
+                          Color(0xFFEEF4FA),
+                          Color(0xFFF8FAFD),
+                        ],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),

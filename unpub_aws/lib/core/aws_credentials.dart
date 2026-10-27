@@ -10,12 +10,13 @@ class AwsCredentials {
   Map<String, String>? environment;
   Map<String, String>? containerCredentials;
 
-  AwsCredentials(
-      {this.awsAccessKeyId,
-      this.awsSecretAccessKey,
-      this.awsSessionToken,
-      this.environment,
-      this.containerCredentials}) {
+  AwsCredentials({
+    this.awsAccessKeyId,
+    this.awsSecretAccessKey,
+    this.awsSessionToken,
+    this.environment,
+    this.containerCredentials,
+  }) {
     final env = environment ?? Platform.environment;
     environment ??= Platform.environment;
     awsAccessKeyId = awsAccessKeyId ?? env['AWS_ACCESS_KEY_ID'];
@@ -35,12 +36,14 @@ class AwsCredentials {
 
     if (awsAccessKeyId == null || awsSecretAccessKey == null) {
       throw ArgumentError(
-          'You must provide a valid Access Key and Secret for AWS.');
+        'You must provide a valid Access Key and Secret for AWS.',
+      );
     }
   }
 
   Future<Map<String, String>?> getContainerCredentials(
-      Map<String, String> environment) async {
+    Map<String, String> environment,
+  ) async {
     try {
       var relativeUri =
           environment['AWS_CONTAINER_CREDENTIALS_RELATIVE_URI'] ?? '';
