@@ -10,7 +10,6 @@ dev_dependencies:
 workspace:
   - unpub
   - unpub/lib/unpub_api
-  - unpub_auth
   - unpub_aws
   - unpub_web
 

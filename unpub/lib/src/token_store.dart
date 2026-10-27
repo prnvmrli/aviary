@@ -18,8 +18,6 @@ abstract class TokenStore {
 
   Future<TokenValidationRecord?> validateToken(String token);
 
-  Future<bool> isValidToken(String token);
-
   Future<void> markTokenUsed({required int tokenId});
 
   Future<void> logDownload({
@@ -43,8 +41,6 @@ abstract class TokenStore {
   Future<bool> revokeToken({required int id, String? ownerName});
 
   Future<List<DownloadRecord>> listDownloads({String? ownerName, int limit});
-
-  Future<String?> ownerByToken(String token);
 }
 
 class UserRecord {

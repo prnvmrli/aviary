@@ -337,12 +337,6 @@ class PostgreSqlTokenStore implements TokenStore {
   }
 
   @override
-  Future<bool> isValidToken(String token) async {
-    final validated = await validateToken(token);
-    return validated != null;
-  }
-
-  @override
   Future<void> markTokenUsed({required int tokenId}) async {
     await _ready;
     await _db.query(
@@ -601,12 +595,6 @@ class PostgreSqlTokenStore implements TokenStore {
           ),
         )
         .toList();
-  }
-
-  @override
-  Future<String?> ownerByToken(String token) async {
-    final validated = await validateToken(token);
-    return validated?.ownerName;
   }
 
   DateTime? _parseTimestamp(String? value) {

@@ -26,7 +26,6 @@ void main() {
       metaStore: _MemoryMetaStore(),
       packageStore: _MemoryPackageStore(),
       tokenStore: tokenStore,
-      adminEmails: {'admin@example.com'},
     );
     server = await app.serve('127.0.0.1', 0);
     baseUri = Uri.parse('http://127.0.0.1:${server.port}');
@@ -41,6 +40,11 @@ void main() {
   });
 
   test('session login/me/logout and admin access over cookie', () async {
+    await tokenStore.createUser(
+      email: 'admin@example.com',
+      password: 'admin-password',
+      role: 'admin',
+    );
     final created = await tokenStore.createToken(
       ownerName: 'admin@example.com',
       name: 'admin-session-token',
@@ -166,37 +170,6 @@ void main() {
     final res = await http.get(baseUri.resolve('/admin/tokens/me'));
     expect(res.statusCode, HttpStatus.unauthorized);
   });
-
-  test(
-    'static download token mode supports auth login and admin bearer',
-    () async {
-      final staticApp = unpub.App(
-        metaStore: _MemoryMetaStore(),
-        packageStore: _MemoryPackageStore(),
-        downloadToken: 'static-secret',
-        adminEmails: {'static-token-user'},
-      );
-      final staticServer = await staticApp.serve('127.0.0.1', 0);
-      final staticBaseUri = Uri.parse('http://127.0.0.1:${staticServer.port}');
-      try {
-        final loginRes = await http.post(
-          staticBaseUri.resolve('/auth/login'),
-          headers: {'content-type': 'application/json'},
-          body: json.encode({'token': 'static-secret'}),
-        );
-        expect(loginRes.statusCode, HttpStatus.ok);
-        expect(loginRes.headers['set-cookie'], contains('unpub_session='));
-
-        final adminRes = await http.get(
-          staticBaseUri.resolve('/admin/tokens/me'),
-          headers: {'authorization': 'Bearer static-secret'},
-        );
-        expect(adminRes.statusCode, HttpStatus.serviceUnavailable);
-      } finally {
-        await staticServer.close(force: true);
-      }
-    },
-  );
 }
 
 class _MemoryMetaStore implements unpub.MetaStore {

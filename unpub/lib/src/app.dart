@@ -6,9 +6,6 @@ import 'package:collection/collection.dart' show IterableExtension;
 import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart' as shelf;
 import 'package:shelf/shelf_io.dart' as shelf_io;
-import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
-import 'package:googleapis/oauth2/v2.dart';
 import 'package:mime/mime.dart';
 import 'package:http_parser/http_parser.dart';
 import 'package:shelf_cors_headers/shelf_cors_headers.dart';
@@ -45,17 +42,12 @@ class App {
 
   /// upstream url, default: https://pub.dev
   final String upstream;
-
-  /// http(s) proxy to call googleapis (to get uploader email)
-  final String? googleapisProxy;
   final String? overrideUploaderEmail;
 
   /// A forward proxy uri
   final Uri? proxy_origin;
   final String? webRoot;
-  final String? downloadToken;
   final TokenStore? tokenStore;
-  final Set<String> adminEmails;
   final Duration sessionTtl;
   final Map<String, _SessionRecord> _sessions = {};
 
@@ -72,17 +64,13 @@ class App {
     required this.metaStore,
     required this.packageStore,
     this.upstream = 'https://pub.dev',
-    this.googleapisProxy,
     this.overrideUploaderEmail,
     this.uploadValidator,
     this.proxy_origin,
     this.webRoot,
-    this.downloadToken,
     this.tokenStore,
-    Set<String>? adminEmails,
     Duration? sessionTtl,
-  }) : adminEmails = adminEmails ?? <String>{},
-       sessionTtl = sessionTtl ?? const Duration(hours: 12);
+  }) : sessionTtl = sessionTtl ?? const Duration(hours: 12);
 
   static shelf.Response _okWithJson(Map<String, dynamic> data) =>
       shelf.Response.ok(
@@ -114,8 +102,6 @@ class App {
   static shelf.Response _forbidden([String message = 'forbidden']) =>
       _badRequest(message, status: HttpStatus.forbidden);
 
-  http.Client? _googleapisClient;
-
   String _resolveUrl(shelf.Request req, String reference) {
     if (proxy_origin != null) {
       return proxy_origin!.resolve(reference).toString();
@@ -130,39 +116,16 @@ class App {
   Future<String> _getUploaderEmail(shelf.Request req) async {
     if (overrideUploaderEmail != null) return overrideUploaderEmail!;
 
-    var authHeader = req.headers[HttpHeaders.authorizationHeader];
-    if (authHeader == null) throw 'missing authorization header';
-
-    final bearerToken = _extractDownloadToken(req);
-    if (bearerToken != null && tokenStore != null) {
-      final validated = await tokenStore!.validateToken(bearerToken);
-      if (validated != null && validated.canPublish) {
-        await tokenStore!.markTokenUsed(tokenId: validated.tokenId);
-        return validated.ownerName;
-      }
+    final token = _extractDownloadToken(req);
+    if (token == null || tokenStore == null) {
+      throw 'missing authorization header';
     }
-
-    var token = authHeader.split(' ').last;
-
-    if (_googleapisClient == null) {
-      if (googleapisProxy != null) {
-        _googleapisClient = IOClient(
-          HttpClient()
-            ..findProxy = (url) => HttpClient.findProxyFromEnvironment(
-              url,
-              environment: {"https_proxy": googleapisProxy!},
-            ),
-        );
-      } else {
-        _googleapisClient = http.Client();
-      }
+    final validated = await tokenStore!.validateToken(token);
+    if (validated == null || !validated.canPublish) {
+      throw 'invalid publish token';
     }
-
-    var info = await Oauth2Api(
-      _googleapisClient!,
-    ).tokeninfo(accessToken: token);
-    if (info.email == null) throw 'fail to get google account email';
-    return info.email!;
+    await tokenStore!.markTokenUsed(tokenId: validated.tokenId);
+    return validated.ownerName;
   }
 
   Future<HttpServer> serve([String host = '0.0.0.0', int port = 4000]) async {
@@ -190,101 +153,48 @@ class App {
     return (innerHandler) {
       return (req) async {
         final resource = _parseProtectedResource(req.requestedUri.path);
-        if (resource == null) {
+        if (resource == null || tokenStore == null) {
           return innerHandler(req);
         }
 
-        final configuredToken = downloadToken?.trim();
-        final hasDbTokenStore = tokenStore != null;
-        final hasStaticToken =
-            configuredToken != null && configuredToken.isNotEmpty;
-        if (!hasDbTokenStore && !hasStaticToken) {
-          final res = await innerHandler(req);
-          _logDownloadAccess(
-            allowed: true,
-            req: req,
-            packageName: resource.packageName,
-            version: resource.version,
-            statusCode: res.statusCode,
-            reason: 'no token configured',
-          );
-          return res;
-        }
+        void log(bool allowed, int statusCode, String reason) =>
+            _logDownloadAccess(
+              allowed: allowed,
+              req: req,
+              packageName: resource.packageName,
+              version: resource.version,
+              statusCode: statusCode,
+              reason: reason,
+            );
 
         final token = _extractDownloadToken(req);
-        if (token == null) {
-          _logDownloadAccess(
-            allowed: false,
-            req: req,
-            packageName: resource.packageName,
-            version: resource.version,
-            statusCode: HttpStatus.unauthorized,
-            reason: 'missing bearer token',
-          );
+        final validated = token == null
+            ? null
+            : await tokenStore!.validateToken(token);
+        if (validated == null) {
+          log(false, HttpStatus.unauthorized, 'missing or unknown token');
           return _badRequest(
             'invalid api key',
             status: HttpStatus.unauthorized,
           );
         }
-
-        final validated = hasDbTokenStore
-            ? await tokenStore!.validateToken(token)
-            : null;
-        final isAllowed = hasDbTokenStore
-            ? validated != null
-            : token == configuredToken;
-        if (!isAllowed) {
-          _logDownloadAccess(
-            allowed: false,
-            req: req,
-            packageName: resource.packageName,
-            version: resource.version,
-            statusCode: HttpStatus.unauthorized,
-            reason: hasDbTokenStore
-                ? 'token not found in database'
-                : 'invalid token',
-          );
-          return _badRequest(
-            'invalid api key',
-            status: HttpStatus.unauthorized,
-          );
-        }
-        if (hasDbTokenStore && validated != null && !validated.canDownload) {
-          _logDownloadAccess(
-            allowed: false,
-            req: req,
-            packageName: resource.packageName,
-            version: resource.version,
-            statusCode: HttpStatus.forbidden,
-            reason: 'token missing download permission',
-          );
+        if (!validated.canDownload) {
+          log(false, HttpStatus.forbidden, 'token missing download permission');
           return _forbidden('missing download permission');
         }
 
         final res = await innerHandler(req);
-        if (hasDbTokenStore) {
-          if (validated != null) {
-            await tokenStore!.markTokenUsed(tokenId: validated.tokenId);
-          }
-          if (validated != null &&
-              resource.kind == _ProtectedResourceKind.download) {
-            await tokenStore!.logDownload(
-              tokenId: validated.tokenId,
-              userId: validated.userId,
-              packageName: resource.packageName,
-              version: resource.version,
-              ipAddress: _extractClientIp(req),
-            );
-          }
+        await tokenStore!.markTokenUsed(tokenId: validated.tokenId);
+        if (resource.kind == _ProtectedResourceKind.download) {
+          await tokenStore!.logDownload(
+            tokenId: validated.tokenId,
+            userId: validated.userId,
+            packageName: resource.packageName,
+            version: resource.version,
+            ipAddress: _extractClientIp(req),
+          );
         }
-        _logDownloadAccess(
-          allowed: true,
-          req: req,
-          packageName: resource.packageName,
-          version: resource.version,
-          statusCode: res.statusCode,
-          reason: hasDbTokenStore ? 'authorized via token db' : 'authorized',
-        );
+        log(true, res.statusCode, 'authorized via token db');
         return res;
       };
     };
@@ -446,32 +356,10 @@ class App {
 
   Future<_OperatorIdentity?> _operatorFromBearerToken(shelf.Request req) async {
     final token = _extractDownloadToken(req);
-    if (token == null) return null;
-
-    if (tokenStore != null) {
-      final validated = await tokenStore!.validateToken(token);
-      if (validated != null) {
-        return _OperatorIdentity(ownerName: validated.ownerName, token: token);
-      }
-    }
-    final configuredToken = downloadToken?.trim();
-    if (configuredToken != null &&
-        configuredToken.isNotEmpty &&
-        configuredToken == token) {
-      return _OperatorIdentity(ownerName: 'static-token-user', token: token);
-    }
-    return null;
-  }
-
-  Future<_OperatorIdentity?> _operatorFromGoogleAccessToken(
-    shelf.Request req,
-  ) async {
-    try {
-      final uploaderEmail = await _getUploaderEmail(req);
-      return _OperatorIdentity(ownerName: uploaderEmail, token: null);
-    } catch (_) {
-      return null;
-    }
+    if (token == null || tokenStore == null) return null;
+    final validated = await tokenStore!.validateToken(token);
+    if (validated == null) return null;
+    return _OperatorIdentity(ownerName: validated.ownerName, token: token);
   }
 
   Future<_OperatorIdentity?> _authenticateOperator(shelf.Request req) async {
@@ -483,10 +371,7 @@ class App {
       );
     }
 
-    final bearerIdentity = await _operatorFromBearerToken(req);
-    if (bearerIdentity != null) return bearerIdentity;
-
-    return _operatorFromGoogleAccessToken(req);
+    return _operatorFromBearerToken(req);
   }
 
   shelf.Response _withSessionCookie(
@@ -887,10 +772,7 @@ class App {
     return _successMessage('uploader removed');
   }
 
-  bool _isAdmin(String email) => adminEmails.contains(email);
-
   Future<bool> _isOperatorAdmin(String ownerName) async {
-    if (_isAdmin(ownerName)) return true;
     if (tokenStore == null) return false;
     final user = await tokenStore!.findUserByEmail(ownerName);
     return user?.role == 'admin';
@@ -947,21 +829,16 @@ class App {
       return _unauthorized('invalid credentials');
     }
 
-    String? ownerName;
-    if (tokenStore != null) {
-      final validated = await tokenStore!.validateToken(token);
-      if (validated == null) return _unauthorized('invalid credentials');
-      ownerName = validated.ownerName;
-      await tokenStore!.markTokenUsed(tokenId: validated.tokenId);
-    } else {
-      final configuredToken = downloadToken?.trim();
-      if (configuredToken == null ||
-          configuredToken.isEmpty ||
-          configuredToken != token) {
-        return _unauthorized('invalid credentials');
-      }
-      ownerName = 'static-token-user';
+    if (tokenStore == null) {
+      return _badRequest(
+        'token store not configured',
+        status: HttpStatus.serviceUnavailable,
+      );
     }
+    final validated = await tokenStore!.validateToken(token);
+    if (validated == null) return _unauthorized('invalid credentials');
+    final ownerName = validated.ownerName;
+    await tokenStore!.markTokenUsed(tokenId: validated.tokenId);
 
     final sessionId = _newSessionId();
     _sessions[sessionId] = _SessionRecord(
