@@ -2,6 +2,14 @@
 
 All notable changes to this repository are documented in this file.
 
+## 4.0.0 (unreleased)
+
+- Renamed the project to Aviary (fork of bytedance/unpub). Packages: `aviary_server` (CLI `aviary`), `aviary_web`, `aviary_api`, `aviary_aws`.
+- Session cookie is now `aviary_session` (users log in again once). Default tarball folder is `aviary-packages` (move `unpub-packages` on existing installs).
+- Upgraded to Flutter 3.47.8 and Dart 3.13.7.
+- Migrated database driver to `package:postgres` v3 with `NamedQuery` parameterized execution.
+- Removed legacy Google OAuth upload client, static download token, and `unpub_auth` package.
+
 ## 2026-04-09
 
 ### Added

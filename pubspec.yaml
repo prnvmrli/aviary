@@ -1,4 +1,4 @@
-name: unpub_workspace
+name: aviary_workspace
 publish_to: none
 
 environment:
@@ -8,10 +8,10 @@ dev_dependencies:
   melos: ^8.9.0
 
 workspace:
-  - unpub
-  - unpub/lib/unpub_api
-  - unpub_aws
-  - unpub_web
+  - aviary_server
+  - aviary_server/lib/aviary_api
+  - aviary_aws
+  - aviary_web
 
 melos:
   command:
@@ -20,9 +20,9 @@ melos:
   scripts:
     analyze:
       run: >
-        dart run melos exec --ignore="unpub_web" -- "dart analyze" &&
-        dart run melos exec --scope="unpub_web" -- "flutter analyze"
+        dart run melos exec --ignore="aviary_web" -- "dart analyze" &&
+        dart run melos exec --scope="aviary_web" -- "flutter analyze"
       description: Analyze all packages (Dart + Flutter).
     test:
-      run: dart run melos exec --ignore="unpub_web" --dir-exists="test" -- "dart test"
+      run: dart run melos exec --ignore="aviary_web" --dir-exists="test" -- "dart test"
       description: Run Dart tests across non-Flutter packages.

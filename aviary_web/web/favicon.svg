@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="aviaryGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#4F46E5" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+  <!-- Background Container -->
+  <rect width="512" height="512" rx="128" fill="url(#aviaryGrad)" filter="url(#shadow)"/>
+  <!-- Stylized Origami Bird / Feather Lettermark 'A' -->
+  <g fill="#FFFFFF">
+    <!-- Left Wing / Stem of A -->
+    <path d="M156 384 L232 144 C236 132 250 124 262 130 C266 132 270 136 272 140 L348 384 C352 396 344 408 332 410 C322 412 312 406 308 396 L284 316 L220 316 L196 396 C192 408 180 414 168 410 C156 406 150 394 156 384 Z M232 276 L272 276 L252 208 Z"/>
+    <!-- Dynamic Origami Feather Accent -->
+    <path d="M260 110 C290 140 330 170 370 176 C354 196 330 206 306 208 C294 174 278 140 260 110 Z" fill="#E0E7FF" opacity="0.9"/>
+  </g>
+</svg>

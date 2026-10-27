@@ -5,22 +5,22 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "unpub",
-            "cwd": "unpub",
+            "name": "aviary_server",
+            "cwd": "aviary_server",
             "request": "launch",
             "type": "dart",
-            "args": ["--database", "mongodb://localhost:27017/dart_pub"],
-            "program": "bin/unpub.dart",
+            "args": ["--database", "postgresql://localhost:5432/dart_pub?sslmode=disable"],
+            "program": "bin/aviary.dart",
         },
         {
-            "name": "unpub_aws",
-            "cwd": "unpub_aws",
+            "name": "aviary_aws",
+            "cwd": "aviary_aws",
             "request": "launch",
             "type": "dart"
         },
         {
-            "name": "unpub_web",
-            "cwd": "unpub_web",
+            "name": "aviary_web",
+            "cwd": "aviary_web",
             "request": "launch",
             "type": "dart"
         }

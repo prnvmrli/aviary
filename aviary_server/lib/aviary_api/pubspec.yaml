@@ -1,0 +1,9 @@
+name: aviary_api
+version: 0.1.0
+
+environment:
+  sdk: "^3.11.4"
+resolution: workspace
+
+dependencies:
+  json_annotation: ^4.9.0

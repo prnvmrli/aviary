@@ -18,8 +18,9 @@
 .idea/
 *.iml
 .vscode/settings.json
+.DS_Store
 
 # Local runtime package storage
-unpub-packages/
+aviary-packages/
 
 .superpowers/
