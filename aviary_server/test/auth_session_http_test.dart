@@ -17,10 +17,11 @@ void main() {
 
   setUpAll(() async {
     db = await openTestDb(databaseName: 'dart_pub_test_auth');
-    await db.query('DROP TABLE IF EXISTS download_logs');
-    await db.query('DROP TABLE IF EXISTS tokens');
-    await db.query('DROP TABLE IF EXISTS users');
+    await db.query(
+      'DROP TABLE IF EXISTS download_logs, sessions, tokens, users CASCADE',
+    );
     tokenStore = aviary.PostgreSqlTokenStore(db);
+    await tokenStore.ready;
 
     final app = aviary.App(
       metaStore: _MemoryMetaStore(),
@@ -33,9 +34,9 @@ void main() {
 
   tearDownAll(() async {
     await server.close(force: true);
-    await db.query('DROP TABLE IF EXISTS download_logs');
-    await db.query('DROP TABLE IF EXISTS tokens');
-    await db.query('DROP TABLE IF EXISTS users');
+    await db.query(
+      'DROP TABLE IF EXISTS download_logs, sessions, tokens, users CASCADE',
+    );
     await db.close();
   });
 
@@ -170,6 +171,256 @@ void main() {
     final res = await http.get(baseUri.resolve('/admin/tokens/me'));
     expect(res.statusCode, HttpStatus.unauthorized);
   });
+
+  test(
+    'email and password login creates database session and returns user info',
+    () async {
+      final devUser = await tokenStore.createUser(
+        email: 'web_dev@example.com',
+        password: 'dev-password-123',
+        role: 'developer',
+      );
+
+      final loginRes = await http.post(
+        baseUri.resolve('/auth/login'),
+        headers: {'content-type': 'application/json'},
+        body: json.encode({
+          'email': 'web_dev@example.com',
+          'password': 'dev-password-123',
+        }),
+      );
+      expect(loginRes.statusCode, HttpStatus.ok);
+      final setCookie = loginRes.headers['set-cookie']!;
+      expect(setCookie, contains('aviary_session='));
+      expect(setCookie, contains('HttpOnly'));
+      final cookieHeader = setCookie.split(';').first;
+
+      final meRes = await http.get(
+        baseUri.resolve('/auth/me'),
+        headers: {'cookie': cookieHeader},
+      );
+      expect(meRes.statusCode, HttpStatus.ok);
+      final meJson = json.decode(meRes.body) as Map<String, dynamic>;
+      final data = meJson['data'] as Map<String, dynamic>;
+      expect(data['owner_name'], 'web_dev@example.com');
+      expect(data['user']['id'], devUser.id);
+      expect(data['user']['role'], 'developer');
+    },
+  );
+
+  test(
+    'disabling user via admin API instantly revokes active sessions and tokens',
+    () async {
+      // Create admin user and target developer user
+      await tokenStore.createUser(
+        email: 'superadmin@example.com',
+        password: 'admin-password-123',
+        role: 'admin',
+      );
+      final victim = await tokenStore.createUser(
+        email: 'victim@example.com',
+        password: 'victim-password-123',
+        role: 'developer',
+      );
+
+      // Victim logs in via session and generates an API token
+      final victimLogin = await http.post(
+        baseUri.resolve('/auth/login'),
+        headers: {'content-type': 'application/json'},
+        body: json.encode({
+          'email': 'victim@example.com',
+          'password': 'victim-password-123',
+        }),
+      );
+      expect(victimLogin.statusCode, HttpStatus.ok);
+      final victimCookie = victimLogin.headers['set-cookie']!.split(';').first;
+
+      final victimToken = await tokenStore.createToken(
+        ownerName: victim.email,
+        name: 'victim-token',
+        canPublish: true,
+        canDownload: true,
+      );
+
+      // Verify victim's session and token are currently active
+      final preCheckSession = await http.get(
+        baseUri.resolve('/auth/me'),
+        headers: {'cookie': victimCookie},
+      );
+      expect(preCheckSession.statusCode, HttpStatus.ok);
+
+      final preCheckToken = await http.get(
+        baseUri.resolve('/api/packages/test_pkg'),
+        headers: {'authorization': 'Bearer ${victimToken.token}'},
+      );
+      expect(preCheckToken.statusCode, HttpStatus.ok);
+
+      // Admin logs in
+      final adminLogin = await http.post(
+        baseUri.resolve('/auth/login'),
+        headers: {'content-type': 'application/json'},
+        body: json.encode({
+          'email': 'superadmin@example.com',
+          'password': 'admin-password-123',
+        }),
+      );
+      expect(adminLogin.statusCode, HttpStatus.ok);
+      final adminCookie = adminLogin.headers['set-cookie']!.split(';').first;
+
+      // Admin disables victim
+      final disableRes = await http.post(
+        baseUri.resolve('/admin/users/${victim.id}/disable'),
+        headers: {'cookie': adminCookie},
+      );
+      expect(disableRes.statusCode, HttpStatus.ok);
+
+      // Instant cutoff verification:
+      // 1. Victim session must be rejected with 401
+      final postCheckSession = await http.get(
+        baseUri.resolve('/auth/me'),
+        headers: {'cookie': victimCookie},
+      );
+      expect(postCheckSession.statusCode, HttpStatus.unauthorized);
+
+      // 2. Victim token must be rejected with 401
+      final postCheckToken = await http.get(
+        baseUri.resolve('/api/packages/test_pkg'),
+        headers: {'authorization': 'Bearer ${victimToken.token}'},
+      );
+      expect(postCheckToken.statusCode, HttpStatus.unauthorized);
+    },
+  );
+
+  test(
+    'WWW-Authenticate header formatting on unauthenticated and forbidden requests',
+    () async {
+      // 1. Missing bearer token on protected package endpoint
+      final unauthRes = await http.get(
+        baseUri.resolve('/api/packages/test_pkg'),
+      );
+      expect(unauthRes.statusCode, HttpStatus.unauthorized);
+      final unauthHeader = unauthRes.headers['www-authenticate'];
+      expect(unauthHeader, isNotNull);
+      expect(unauthHeader, contains('Bearer realm="pub"'));
+      expect(
+        unauthHeader,
+        contains(
+          'message="Authentication required. Provide an Aviary bearer token."',
+        ),
+      );
+
+      // 2. Invalid bearer token
+      final invalidRes = await http.get(
+        baseUri.resolve('/api/packages/test_pkg'),
+        headers: {'authorization': 'Bearer bad_token_12345678'},
+      );
+      expect(invalidRes.statusCode, HttpStatus.unauthorized);
+      final invalidHeader = invalidRes.headers['www-authenticate'];
+      expect(invalidHeader, contains('error="invalid_token"'));
+      expect(invalidHeader, contains('message="invalid api key"'));
+
+      // 3. Customer download-only token attempting publish endpoint (403 Forbidden)
+      final customerUser = await tokenStore.createUser(
+        email: 'customer@acme.corp',
+        password: 'password123',
+        role: 'customer',
+      );
+      final downloadOnlyToken = await tokenStore.createToken(
+        ownerName: customerUser.email,
+        name: 'acme-download-only',
+        canDownload: true,
+        canPublish: false,
+      );
+
+      final publishAttemptRes = await http.get(
+        baseUri.resolve('/api/packages/versions/new'),
+        headers: {'authorization': 'Bearer ${downloadOnlyToken.token}'},
+      );
+      expect(publishAttemptRes.statusCode, HttpStatus.forbidden);
+      final publishHeader = publishAttemptRes.headers['www-authenticate'];
+      expect(publishHeader, isNotNull);
+      expect(publishHeader, contains('error="insufficient_scope"'));
+      expect(
+        publishHeader,
+        contains(
+          'message="Publishing packages requires developer permissions."',
+        ),
+      );
+    },
+  );
+
+  test(
+    'admin user management lifecycle: create user, disable, enable',
+    () async {
+      await tokenStore.createUser(
+        email: 'admin_lifecycle@aviary.dev',
+        password: 'admin-password',
+        role: 'admin',
+      );
+      final adminLogin = await http.post(
+        baseUri.resolve('/auth/login'),
+        headers: {'content-type': 'application/json'},
+        body: json.encode({
+          'email': 'admin_lifecycle@aviary.dev',
+          'password': 'admin-password',
+        }),
+      );
+      final adminCookie = adminLogin.headers['set-cookie']!.split(';').first;
+
+      // Create a new user via POST /admin/users
+      final createRes = await http.post(
+        baseUri.resolve('/admin/users'),
+        headers: {'cookie': adminCookie, 'content-type': 'application/json'},
+        body: json.encode({
+          'email': 'new_customer@enterprise.com',
+          'password': 'customer-pass-99',
+          'role': 'customer',
+        }),
+      );
+      expect(createRes.statusCode, HttpStatus.ok);
+      final createdUser =
+          (json.decode(createRes.body) as Map<String, dynamic>)['data'];
+      expect(createdUser['email'], 'new_customer@enterprise.com');
+      expect(createdUser['role'], 'customer');
+      final newUserId = createdUser['id'] as int;
+
+      // Disable the newly created user
+      final disableRes = await http.post(
+        baseUri.resolve('/admin/users/$newUserId/disable'),
+        headers: {'cookie': adminCookie},
+      );
+      expect(disableRes.statusCode, HttpStatus.ok);
+
+      // Verify user cannot log in
+      final loginWhileDisabled = await http.post(
+        baseUri.resolve('/auth/login'),
+        headers: {'content-type': 'application/json'},
+        body: json.encode({
+          'email': 'new_customer@enterprise.com',
+          'password': 'customer-pass-99',
+        }),
+      );
+      expect(loginWhileDisabled.statusCode, HttpStatus.unauthorized);
+
+      // Re-enable the user via POST /admin/users/<id>/enable
+      final enableRes = await http.post(
+        baseUri.resolve('/admin/users/$newUserId/enable'),
+        headers: {'cookie': adminCookie},
+      );
+      expect(enableRes.statusCode, HttpStatus.ok);
+
+      // Verify user can now log in
+      final loginAfterEnable = await http.post(
+        baseUri.resolve('/auth/login'),
+        headers: {'content-type': 'application/json'},
+        body: json.encode({
+          'email': 'new_customer@enterprise.com',
+          'password': 'customer-pass-99',
+        }),
+      );
+      expect(loginAfterEnable.statusCode, HttpStatus.ok);
+    },
+  );
 }
 
 class _MemoryMetaStore implements aviary.MetaStore {

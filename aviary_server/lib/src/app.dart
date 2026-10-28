@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 import 'package:collection/collection.dart' show IterableExtension;
 import 'package:path/path.dart' as path;
@@ -49,7 +48,6 @@ class App {
   final String? webRoot;
   final TokenStore? tokenStore;
   final Duration sessionTtl;
-  final Map<String, _SessionRecord> _sessions = {};
 
   /// validate if the package can be published
   ///
@@ -70,7 +68,7 @@ class App {
     this.webRoot,
     this.tokenStore,
     Duration? sessionTtl,
-  }) : sessionTtl = sessionTtl ?? const Duration(hours: 12);
+  }) : sessionTtl = sessionTtl ?? const Duration(days: 30);
 
   static shelf.Response _okWithJson(Map<String, dynamic> data) =>
       shelf.Response.ok(
@@ -88,19 +86,52 @@ class App {
   static shelf.Response _badRequest(
     String message, {
     int status = HttpStatus.badRequest,
+    String? wwwAuthenticate,
   }) => shelf.Response(
     status,
-    headers: {HttpHeaders.contentTypeHeader: ContentType.json.mimeType},
+    headers: {
+      HttpHeaders.contentTypeHeader: ContentType.json.mimeType,
+      if (wwwAuthenticate != null)
+        HttpHeaders.wwwAuthenticateHeader: wwwAuthenticate,
+    },
     body: json.encode({
       'error': {'message': message},
     }),
   );
 
-  static shelf.Response _unauthorized([String message = 'unauthorized']) =>
-      _badRequest(message, status: HttpStatus.unauthorized);
+  static shelf.Response _unauthorized([
+    String message = 'unauthorized',
+    String? authError,
+  ]) {
+    final challenge = StringBuffer('Bearer realm="pub"');
+    if (authError != null && authError.isNotEmpty) {
+      challenge.write(', error="$authError"');
+    }
+    challenge.write(', message="$message"');
 
-  static shelf.Response _forbidden([String message = 'forbidden']) =>
-      _badRequest(message, status: HttpStatus.forbidden);
+    return _badRequest(
+      message,
+      status: HttpStatus.unauthorized,
+      wwwAuthenticate: challenge.toString(),
+    );
+  }
+
+  static shelf.Response _forbidden([
+    String message = 'forbidden',
+    String? authError,
+  ]) {
+    final challenge = StringBuffer('Bearer realm="pub"');
+    if (authError != null && authError.isNotEmpty) {
+      challenge.write(', error="$authError"');
+    }
+    challenge.write(', message="$message"');
+
+    return _badRequest(
+      message,
+      status: HttpStatus.forbidden,
+      wwwAuthenticate: challenge.toString(),
+    );
+  }
 
   String _resolveUrl(shelf.Request req, String reference) {
     if (proxy_origin != null) {
@@ -173,14 +204,19 @@ class App {
             : await tokenStore!.validateToken(token);
         if (validated == null) {
           log(false, HttpStatus.unauthorized, 'missing or unknown token');
-          return _badRequest(
-            'invalid api key',
-            status: HttpStatus.unauthorized,
+          return _unauthorized(
+            token == null
+                ? 'Authentication required. Provide an Aviary bearer token.'
+                : 'invalid api key',
+            token == null ? null : 'invalid_token',
           );
         }
         if (!validated.canDownload) {
           log(false, HttpStatus.forbidden, 'token missing download permission');
-          return _forbidden('missing download permission');
+          return _forbidden(
+            'missing download permission',
+            'insufficient_scope',
+          );
         }
 
         final res = await innerHandler(req);
@@ -209,12 +245,23 @@ class App {
         if (!isPublishRoute) return innerHandler(req);
 
         final token = _extractDownloadToken(req);
-        if (token == null) return innerHandler(req);
+        if (token == null) {
+          if (overrideUploaderEmail != null) return innerHandler(req);
+          return _unauthorized(
+            'Authentication required. Provide an Aviary bearer token.',
+          );
+        }
 
         final validated = await tokenStore!.validateToken(token);
-        if (validated == null) return innerHandler(req);
+        if (validated == null) {
+          if (overrideUploaderEmail != null) return innerHandler(req);
+          return _unauthorized('invalid api key', 'invalid_token');
+        }
         if (!validated.canPublish) {
-          return _forbidden('missing publish permission');
+          return _forbidden(
+            'Publishing packages requires developer permissions.',
+            'insufficient_scope',
+          );
         }
         return innerHandler(req);
       };
@@ -223,6 +270,9 @@ class App {
 
   bool _isPublishRoute(shelf.Request req) {
     final path = req.requestedUri.path;
+    if (req.method == 'GET' && path == '/api/packages/versions/new') {
+      return true;
+    }
     if (req.method == 'POST' && path == '/api/packages/versions/newUpload') {
       return true;
     }
@@ -313,16 +363,10 @@ class App {
     return null;
   }
 
-  String _newSessionId() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(32, (_) => random.nextInt(256));
-    return base64Url.encode(bytes).replaceAll('=', '');
-  }
-
   shelf.Middleware _sessionValidationMiddleware() {
     return (innerHandler) {
       return (req) async {
-        final session = _sessionFromCookie(req);
+        final session = await _sessionFromCookie(req);
         if (session == null) {
           return innerHandler(req);
         }
@@ -333,22 +377,16 @@ class App {
     };
   }
 
-  _SessionRecord? _sessionFromCookie(shelf.Request req) {
+  Future<SessionRecord?> _sessionFromCookie(shelf.Request req) async {
     final sessionId = _cookieValue(req, _sessionCookieName);
     if (sessionId == null || sessionId.isEmpty) return null;
-
-    final session = _sessions[sessionId];
-    if (session == null) return null;
-    if (session.expiresAt.isBefore(DateTime.now().toUtc())) {
-      _sessions.remove(sessionId);
-      return null;
-    }
-    return session;
+    if (tokenStore == null) return null;
+    return tokenStore!.findSession(sessionId);
   }
 
-  _SessionRecord? _activeSession(shelf.Request req) {
+  Future<SessionRecord?> _activeSession(shelf.Request req) async {
     final fromContext = req.context[_sessionContextKey];
-    if (fromContext is _SessionRecord) {
+    if (fromContext is SessionRecord) {
       return fromContext;
     }
     return _sessionFromCookie(req);
@@ -363,12 +401,9 @@ class App {
   }
 
   Future<_OperatorIdentity?> _authenticateOperator(shelf.Request req) async {
-    final session = _activeSession(req);
+    final session = await _activeSession(req);
     if (session != null) {
-      return _OperatorIdentity(
-        ownerName: session.ownerName,
-        token: session.token,
-      );
+      return _OperatorIdentity(ownerName: session.email, token: null);
     }
 
     return _operatorFromBearerToken(req);
@@ -802,16 +837,7 @@ class App {
         return _unauthorized('invalid credentials');
       }
 
-      final sessionId = _newSessionId();
-      _sessions[sessionId] = _SessionRecord(
-        sessionId: sessionId,
-        ownerName: user.email,
-        token: null,
-        userId: user.id,
-        email: user.email,
-        role: user.role,
-        expiresAt: DateTime.now().toUtc().add(sessionTtl),
-      );
+      final session = await tokenStore!.createSession(user.id, ttl: sessionTtl);
 
       return _withSessionCookie(
         _okWithJson({
@@ -820,7 +846,7 @@ class App {
             'owner_name': user.email,
           },
         }),
-        sessionId: sessionId,
+        sessionId: session.id,
       );
     }
 
@@ -840,49 +866,62 @@ class App {
     final ownerName = validated.ownerName;
     await tokenStore!.markTokenUsed(tokenId: validated.tokenId);
 
-    final sessionId = _newSessionId();
-    _sessions[sessionId] = _SessionRecord(
-      sessionId: sessionId,
-      ownerName: ownerName,
-      token: token,
-      userId: null,
-      email: ownerName,
-      role: null,
-      expiresAt: DateTime.now().toUtc().add(sessionTtl),
+    final session = await tokenStore!.createSession(
+      validated.userId,
+      ttl: sessionTtl,
     );
 
     return _withSessionCookie(
       _okWithJson({
-        'data': {'owner_name': ownerName},
+        'data': {
+          'user': {
+            'id': validated.userId,
+            'email': ownerName,
+            'role': validated.canPublish ? 'developer' : 'customer',
+          },
+          'owner_name': ownerName,
+        },
       }),
-      sessionId: sessionId,
+      sessionId: session.id,
     );
   }
 
   @Route.get('/auth/me')
   Future<shelf.Response> me(shelf.Request req) async {
-    final session = _activeSession(req);
-    if (session == null) {
-      return _unauthorized('not logged in');
-    }
-    return _okWithJson({
-      'data': {
-        'owner_name': session.ownerName,
-        if (session.userId != null && session.email != null)
+    final session = await _activeSession(req);
+    if (session != null) {
+      return _okWithJson({
+        'data': {
+          'owner_name': session.email,
           'user': {
             'id': session.userId,
             'email': session.email,
             'role': session.role,
           },
-      },
-    });
+        },
+      });
+    }
+
+    final operator = await _operatorFromBearerToken(req);
+    if (operator != null) {
+      final user = await tokenStore?.findUserByEmail(operator.ownerName);
+      return _okWithJson({
+        'data': {
+          'owner_name': operator.ownerName,
+          if (user != null)
+            'user': {'id': user.id, 'email': user.email, 'role': user.role},
+        },
+      });
+    }
+
+    return _unauthorized('not logged in');
   }
 
   @Route.post('/auth/logout')
   Future<shelf.Response> logout(shelf.Request req) async {
-    final session = _activeSession(req);
-    if (session != null) {
-      _sessions.remove(session.sessionId);
+    final session = await _activeSession(req);
+    if (session != null && tokenStore != null) {
+      await tokenStore!.deleteSession(session.id);
     }
     return _clearSessionCookie(_successMessage('logged out'));
   }
@@ -1083,6 +1122,78 @@ class App {
       return _badRequest('user not found', status: HttpStatus.notFound);
     }
     return _successMessage('user disabled');
+  }
+
+  @Route.post('/admin/users/<id>/enable')
+  Future<shelf.Response> enableUser(shelf.Request req, String id) async {
+    if (tokenStore == null) {
+      return _badRequest(
+        'token store not configured',
+        status: HttpStatus.serviceUnavailable,
+      );
+    }
+
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManageUsers = await _isOperatorAdmin(operator.ownerName);
+    if (!canManageUsers) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+
+    final userId = int.tryParse(id);
+    if (userId == null) {
+      return _badRequest('invalid user id');
+    }
+
+    final enabled = await tokenStore!.enableUser(userId);
+    if (!enabled) {
+      return _badRequest('user not found', status: HttpStatus.notFound);
+    }
+    return _successMessage('user enabled');
+  }
+
+  @Route.post('/admin/users')
+  Future<shelf.Response> createUser(shelf.Request req) async {
+    if (tokenStore == null) {
+      return _badRequest(
+        'token store not configured',
+        status: HttpStatus.serviceUnavailable,
+      );
+    }
+
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManageUsers = await _isOperatorAdmin(operator.ownerName);
+    if (!canManageUsers) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+
+    final bodyRaw = await req.readAsString();
+    final body = bodyRaw.trim().isEmpty
+        ? <String, dynamic>{}
+        : (json.decode(bodyRaw) as Map<String, dynamic>);
+
+    final email = body['email']?.toString().trim();
+    final password = body['password']?.toString().trim();
+    final role = body['role']?.toString().trim() ?? 'customer';
+
+    if (email == null || email.isEmpty) {
+      return _badRequest('email is required');
+    }
+    if (password == null || password.isEmpty) {
+      return _badRequest('password is required');
+    }
+
+    try {
+      final user = await tokenStore!.createUser(
+        email: email,
+        password: password,
+        role: role,
+      );
+      return _okWithJson({'data': user.toJson()});
+    } on ArgumentError catch (e) {
+      return _badRequest(e.message.toString());
+    }
   }
 
   @Route.get('/webapi/packages')
@@ -1313,26 +1424,6 @@ class _ProtectedResource {
     required this.kind,
     required this.packageName,
     required this.version,
-  });
-}
-
-class _SessionRecord {
-  final String sessionId;
-  final String ownerName;
-  final String? token;
-  final int? userId;
-  final String? email;
-  final String? role;
-  final DateTime expiresAt;
-
-  _SessionRecord({
-    required this.sessionId,
-    required this.ownerName,
-    required this.token,
-    required this.userId,
-    required this.email,
-    required this.role,
-    required this.expiresAt,
   });
 }
 

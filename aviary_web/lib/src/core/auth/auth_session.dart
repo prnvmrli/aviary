@@ -14,6 +14,8 @@ class AuthSession extends ChangeNotifier {
   String? get ownerName => _ownerName;
   String? get userRole => _userRole;
   bool get isAdmin => _userRole == 'admin';
+  bool get isDeveloper => _userRole == 'developer' || _userRole == 'admin';
+  bool get isCustomer => _userRole == 'customer' || _userRole == 'client';
   bool get isLoggedIn => _ownerName != null && _ownerName!.isNotEmpty;
   String get shortToken => isLoggedIn ? _ownerName! : 'none';
 
@@ -68,7 +70,7 @@ class AuthSession extends ChangeNotifier {
       final role = user['role']?.toString().trim().toLowerCase();
       if (email != null && email.isNotEmpty) {
         _ownerName = email;
-        _userRole = (role == null || role.isEmpty) ? 'client' : role;
+        _userRole = (role == null || role.isEmpty) ? 'customer' : role;
         return;
       }
     }

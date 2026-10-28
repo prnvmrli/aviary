@@ -1,75 +1,76 @@
-# Implementation Plan: aviary-foundation
+# Implementation Plan: Module 2 — auth-tokens
 
-## Objective
-Establish the core codebase identity as **Aviary**, upgrade the entire workspace to Flutter 3.47.8 / Dart 3.13.7, migrate to Postgres v3 via `NamedQuery` extension, remove deprecated Google OAuth / legacy token mechanisms, rebrand packages to `aviary_*`, and achieve 0 errors / 0 warnings on analyzer.
+## 1. Goal
+
+Implement three-tier RBAC (`customer`, `developer`, `admin`), database-backed session authentication (`sessions` table in PostgreSQL), scoped API tokens (developer vs team download), instant cutoff upon account disablement, and Pub-compliant `WWW-Authenticate` challenge headers.
 
 ---
 
-## 1. Components & Dependencies
+## 2. Proposed Architecture & Data Flow
 
 ```
-[Flutter 3.47.8 & Postgres v3 Driver]
-            │
-            ▼
-[NamedQuery on Session (unpub/lib/src/postgresql_connection.dart)]
-            │
-            ▼
-[PostgreSqlMetaStore & PostgreSqlTokenStore Type Updates]
-            │
-            ▼
-[Remove Legacy Auth Paths (unpub_auth, googleapis, static tokens)]
-            │
-            ▼
-[Rebrand Packages to Aviary (aviary_server, aviary_web, aviary_api, aviary_aws)]
-            │
-            ▼
-[Verification: Code Generation, Melos Analyze & Tests]
+                                      ┌────────────────────────────────┐
+                                      │   Web Client (aviary_web)      │
+                                      └──────────────┬─────────────────┘
+                                                     │ Cookie: aviary_session
+                                                     ▼
+┌───────────────────────────────┐     ┌────────────────────────────────┐
+│ dart pub (Developer / Client) │───▶ │       Aviary Server (App)      │
+└───────────────────────────────┘     └──────────────┬─────────────────┘
+      Authorization: Bearer <token>                  │
+                                                     ▼
+                                      ┌────────────────────────────────┐
+                                      │     TokenStore / PostgreSQL    │
+                                      │  - sessions (id, user_id, exp) │
+                                      │  - tokens (prefix, hash, scp)  │
+                                      │  - users (role, is_disabled)   │
+                                      └────────────────────────────────┘
 ```
 
----
+1. **Authentication Resolution:**
+   - **Web / Session:** If `Cookie: aviary_session=<sid>` present, query `sessions` table JOIN `users` where `u.is_disabled = FALSE` and `expires_at > NOW()`. If valid, inject `_SessionRecord` into request context.
+   - **CLI / Bearer Token:** If `Authorization: Bearer <token>` present, extract 8-hex-char prefix, query `tokens` JOIN `users` where `t.token_prefix = prefix` AND `t.revoked = FALSE` AND `u.is_disabled = FALSE` AND `(t.expires_at IS NULL OR t.expires_at > NOW())`. Constant-time SHA-256 match.
 
-## 2. Implementation Order
+2. **Immediate Disablement Guarantee:**
+   - Calling `disableUser(userId)` sets `is_disabled = TRUE`, `disabled_at = NOW()`, and deletes all rows for `userId` from `sessions`.
+   - Any active token lookup immediately fails in the database join because `u.is_disabled = FALSE` evaluates to false.
 
-1. **Task 1: Postgres v3 Migration & Type Alignment**
-   - Implement `NamedQuery` extension on `Session` in `postgresql_connection.dart`.
-   - Update `openPostgreSqlConnection` to return `Future<Connection>`.
-   - Update `PostgreSQLConnection` -> `Connection` and `PostgreSQLResultRow` -> `ResultRow` across stores and tests.
-   - Verify unpub unit tests run against local PostgreSQL container.
-
-2. **Task 2: Strip Legacy Auth Paths & Deprecated Packages**
-   - Remove Google OAuth proxy (`googleapis`, `_googleapisClient`).
-   - Remove static `--download-token`, `--admin-emails`, and `--token-database`.
-   - Ensure role-based auth (`users.role = 'admin'`) governs administrative capabilities.
-   - Delete legacy `unpub_auth` package, `tool/create_token.dart`, `tool/revoke_token.dart`.
-
-3. **Task 3: Rebrand Codebase to Aviary**
-   - Rename directories: `unpub` -> `aviary_server`, `unpub/lib/unpub_api` -> `aviary_server/lib/aviary_api`, `unpub_web` -> `aviary_web`, `unpub_aws` -> `aviary_aws`.
-   - Update workspace definitions in `pubspec.yaml`.
-   - Bulk update imports (`package:unpub/` -> `package:aviary_server/`, `unpub_api` -> `aviary_api`).
-   - Update entrypoints (`bin/aviary.dart`, `aviary_server.dart`, `aviary_app.dart`).
-   - Update cookie (`aviary_session`) and env (`AVIARY_TEST_DB_URI`).
-   - Preserve `LICENSE` attribution while appending 2026 copyright.
-
-4. **Task 4: Code Generation, Static Analysis & Test Verification**
-   - Run `build_runner` and `flutter gen-l10n`.
-   - Run `fvm dart run melos analyze` across all packages (0 errors, 0 warnings).
-   - Run `fvm dart run melos run test` against local PostgreSQL container.
+3. **Pub CLI Protocol:**
+   - All 401 and 403 responses on protected package/tarball/upload endpoints return:
+     `WWW-Authenticate: Bearer realm="pub", message="..."` (with optional `error="invalid_token"` or `error="insufficient_scope"`).
+   - This ensures `dart pub` outputs the clean, readable explanation directly in user terminals.
 
 ---
 
-## 3. Risks & Mitigations
+## 3. Work Breakdown
 
-- **Risk: Postgres v3 "superfluous variables" error**:
-  - *Mitigation:* `package:postgres` v3 strictly throws if a variable in `substitutionValues` is not referenced in the query. All query parameter maps must only contain keys actually used in the query.
-- **Risk: Postgres parameter type inference in INSERT ... SELECT**:
-  - *Mitigation:* Explicitly cast parameters when Postgres cannot infer types (e.g. `CAST(@expires_at AS timestamptz)`).
-- **Risk: Breaking imports across packages during rename**:
-  - *Mitigation:* Use atomic `git mv` and bulk text replacement followed immediately by `fvm dart run melos bootstrap` and `fvm dart run melos analyze`.
+- **Task 1: PostgreSQL Schema Migration & Store Core**
+  - Migrate enum `user_role` to include `'customer'`.
+  - Create `sessions` table with indexes.
+  - Add session CRUD methods in `TokenStore` & `PostgreSqlTokenStore`.
+  - Add unit tests in `aviary_server/test/auth_token_store_test.dart`.
+
+- **Task 2: Persistent Web Session Auth & User Disablement Cutoff**
+  - Wire `TokenStore` session management into `App` (`_sessionFromCookie`, `/auth/login`, `/auth/logout`, `/auth/me`).
+  - Wire instant cutoff on user disable (`/admin/users/<id>/disable`).
+  - Update integration tests in `aviary_server/test/auth_session_http_test.dart`.
+
+- **Task 3: Pub Error Protocol & RFC 6750 `WWW-Authenticate` Challenges**
+  - Standardize 401 / 403 response builder in `App` with `WWW-Authenticate: Bearer realm="pub", message="..."`.
+  - Enforce permission checks: customer token attempting package upload receives 403 with `insufficient_scope`.
+  - Add integration tests verifying exact challenge headers.
+
+- **Task 4: Scoped Token Management & Web Client Sync**
+  - Verify and refine token creation / listing endpoints (`/admin/tokens`, `/admin/tokens/me`).
+  - Sync `aviary_web` role handling (`customer`, `client`, `developer`, `admin`).
+  - Run `fvm dart format .` and `fvm dart run melos analyze` across all packages.
+  - Run full test suite.
 
 ---
 
-## 4. Verification Checkpoints
+## 4. Risks & Mitigations
 
-- **Checkpoint 1 (After Task 1):** `unpub` analyzes clean with no postgres v2 references; database integration tests pass.
-- **Checkpoint 2 (After Task 2):** `unpub_auth` and googleapis removed; session-based auth test passes.
-- **Checkpoint 3 (After Task 3 & 4):** All packages renamed to `aviary_*`; `fvm dart run melos analyze` passes with 0 errors and 0 warnings; all unit tests pass.
+- **Risk:** Backward compatibility with existing tokens and tests that use `ownerName` or email.
+  - *Mitigation:* `users` table uses email as username; tests continue to run against Postgres without breaking previous migrations.
+- **Risk:** Existing in-memory tests failing if DB is required for sessions.
+  - *Mitigation:* `App` already uses `TokenStore` in tests; integration tests connect to the PostgreSQL test instance.

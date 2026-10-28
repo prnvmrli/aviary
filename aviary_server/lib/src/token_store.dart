@@ -10,11 +10,21 @@ abstract class TokenStore {
 
   Future<bool> disableUser(int userId);
 
+  Future<bool> enableUser(int userId);
+
   Future<UserRecord> createUser({
     required String email,
     required String password,
     required String role,
   });
+
+  Future<SessionRecord> createSession(int userId, {Duration? ttl});
+
+  Future<SessionRecord?> findSession(String sessionId);
+
+  Future<bool> deleteSession(String sessionId);
+
+  Future<int> deleteUserSessions(int userId);
 
   Future<TokenValidationRecord?> validateToken(String token);
 
@@ -70,6 +80,33 @@ class UserRecord {
     'disabled_at': disabledAt,
     'created_at': createdAt,
     'updated_at': updatedAt,
+  };
+}
+
+class SessionRecord {
+  final String id;
+  final int userId;
+  final String email;
+  final String role;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+
+  const SessionRecord({
+    required this.id,
+    required this.userId,
+    required this.email,
+    required this.role,
+    required this.createdAt,
+    required this.expiresAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'user_id': userId,
+    'email': email,
+    'role': role,
+    'created_at': createdAt.toIso8601String(),
+    'expires_at': expiresAt.toIso8601String(),
   };
 }
 

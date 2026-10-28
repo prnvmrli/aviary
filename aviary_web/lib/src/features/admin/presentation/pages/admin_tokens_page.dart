@@ -34,7 +34,7 @@ class AdminTokensPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
-    final role = authSession.userRole ?? 'client';
+    final role = authSession.userRole ?? 'customer';
     final showAdminSections = role == 'admin';
     return BlocProvider(
       create: (_) => AdminTokensCubit(adminRepository: adminRepository)..load(),

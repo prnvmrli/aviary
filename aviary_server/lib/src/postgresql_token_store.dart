@@ -12,15 +12,23 @@ class PostgreSqlTokenStore implements TokenStore {
   final Connection _db;
   final Future<void> _ready;
 
+  Future<void> get ready => _ready;
+
   PostgreSqlTokenStore(this._db) : _ready = _ensureSchema(_db);
 
   static Future<void> _ensureSchema(Connection db) async {
     await db.query(r'''
       DO $$
       BEGIN
-        CREATE TYPE user_role AS ENUM ('admin', 'developer', 'client');
-      EXCEPTION
-        WHEN duplicate_object THEN NULL;
+        IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'user_role') THEN
+          CREATE TYPE user_role AS ENUM ('admin', 'developer', 'customer', 'client');
+        ELSE
+          BEGIN
+            ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'customer';
+          EXCEPTION
+            WHEN duplicate_object THEN NULL;
+          END;
+        END IF;
       END $$;
     ''');
 
@@ -30,7 +38,7 @@ class PostgreSqlTokenStore implements TokenStore {
         username TEXT NOT NULL UNIQUE,
         email TEXT NOT NULL UNIQUE,
         password_hash TEXT,
-        role user_role NOT NULL DEFAULT 'client',
+        role user_role NOT NULL DEFAULT 'customer',
         is_disabled BOOLEAN NOT NULL DEFAULT FALSE,
         disabled_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -39,6 +47,21 @@ class PostgreSqlTokenStore implements TokenStore {
     ''');
     await db.query(
       'ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT',
+    );
+
+    await db.query('''
+      CREATE TABLE IF NOT EXISTS sessions (
+        id TEXT PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL
+      )
+    ''');
+    await db.query(
+      'CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id)',
+    );
+    await db.query(
+      'CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at)',
     );
 
     await db.query('''
@@ -230,6 +253,7 @@ class PostgreSqlTokenStore implements TokenStore {
       '''
       UPDATE users
       SET is_disabled = TRUE,
+          disabled_at = NOW(),
           updated_at = NOW()
       WHERE id = @id
         AND is_disabled = FALSE
@@ -237,7 +261,133 @@ class PostgreSqlTokenStore implements TokenStore {
       ''',
       substitutionValues: {'id': userId},
     );
+    if (rows.isNotEmpty) {
+      await deleteUserSessions(userId);
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  Future<bool> enableUser(int userId) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      UPDATE users
+      SET is_disabled = FALSE,
+          disabled_at = NULL,
+          updated_at = NOW()
+      WHERE id = @id
+        AND is_disabled = TRUE
+      RETURNING id
+      ''',
+      substitutionValues: {'id': userId},
+    );
     return rows.isNotEmpty;
+  }
+
+  @override
+  Future<SessionRecord> createSession(int userId, {Duration? ttl}) async {
+    await _ready;
+    final duration = ttl ?? const Duration(days: 30);
+    final expiresAt = DateTime.now().toUtc().add(duration);
+    final sessionId = _generateSessionId();
+
+    final userRows = await _db.query(
+      '''
+      SELECT email, role::text, is_disabled FROM users WHERE id = @id LIMIT 1
+      ''',
+      substitutionValues: {'id': userId},
+    );
+    if (userRows.isEmpty) {
+      throw ArgumentError('User not found: $userId');
+    }
+    final isUserDisabled = userRows.first[2] as bool;
+    if (isUserDisabled) {
+      throw StateError('Cannot create session for disabled user');
+    }
+
+    final rows = await _db.query(
+      '''
+      INSERT INTO sessions (id, user_id, expires_at)
+      VALUES (@id, @user_id, @expires_at)
+      RETURNING id, user_id, created_at, expires_at
+      ''',
+      substitutionValues: {
+        'id': sessionId,
+        'user_id': userId,
+        'expires_at': expiresAt,
+      },
+    );
+
+    final row = rows.first;
+    return SessionRecord(
+      id: row[0] as String,
+      userId: (row[1] as num).toInt(),
+      email: userRows.first[0] as String,
+      role: userRows.first[1] as String,
+      createdAt: (row[2] as DateTime).toUtc(),
+      expiresAt: (row[3] as DateTime).toUtc(),
+    );
+  }
+
+  @override
+  Future<SessionRecord?> findSession(String sessionId) async {
+    await _ready;
+    final normalized = sessionId.trim();
+    if (normalized.isEmpty) return null;
+
+    final rows = await _db.query(
+      '''
+      SELECT s.id, s.user_id, u.email, u.role::text, s.created_at, s.expires_at
+      FROM sessions s
+      INNER JOIN users u ON u.id = s.user_id
+      WHERE s.id = @id
+        AND s.expires_at > NOW()
+        AND u.is_disabled = FALSE
+      LIMIT 1
+      ''',
+      substitutionValues: {'id': normalized},
+    );
+    if (rows.isEmpty) return null;
+
+    final row = rows.first;
+    return SessionRecord(
+      id: row[0] as String,
+      userId: (row[1] as num).toInt(),
+      email: row[2] as String,
+      role: row[3] as String,
+      createdAt: (row[4] as DateTime).toUtc(),
+      expiresAt: (row[5] as DateTime).toUtc(),
+    );
+  }
+
+  @override
+  Future<bool> deleteSession(String sessionId) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      DELETE FROM sessions
+      WHERE id = @id
+      RETURNING id
+      ''',
+      substitutionValues: {'id': sessionId.trim()},
+    );
+    return rows.isNotEmpty;
+  }
+
+  @override
+  Future<int> deleteUserSessions(int userId) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      DELETE FROM sessions
+      WHERE user_id = @user_id
+      RETURNING id
+      ''',
+      substitutionValues: {'user_id': userId},
+    );
+    return rows.length;
   }
 
   @override
@@ -659,5 +809,16 @@ class PostgreSqlTokenStore implements TokenStore {
     return diff == 0;
   }
 
-  static const Set<String> _validRoles = {'admin', 'developer', 'client'};
+  String _generateSessionId([int bytes = 32]) {
+    final random = Random.secure();
+    final data = List<int>.generate(bytes, (_) => random.nextInt(256));
+    return data.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  static const Set<String> _validRoles = {
+    'admin',
+    'developer',
+    'customer',
+    'client',
+  };
 }

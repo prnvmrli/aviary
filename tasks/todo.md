@@ -1,94 +1,87 @@
-# Tasks: aviary-foundation
+# Tasks: auth-tokens
 
-## Task 1: Upgrade to Postgres v3 & Implement NamedQuery Extension
-**Description:** Implement `NamedQuery` on `Session` in `postgresql_connection.dart` to maintain compatibility with existing query syntax while using `package:postgres` v3. Update type references from v2 (`PostgreSQLConnection`, `PostgreSQLResultRow`) to v3 (`Connection`, `ResultRow`) across stores and tests.
+## Task 1: PostgreSQL Schema Migration & Store Core
+**Description:** Update `PostgreSqlTokenStore` to support the `'customer'` role enum value and create a persistent `sessions` table. Implement session lifecycle methods (`createSession`, `findSession`, `deleteSession`, `deleteUserSessions`) in `TokenStore` and `PostgreSqlTokenStore`.
 **Acceptance criteria:**
-- [x] `unpub/lib/src/postgresql_connection.dart` implements `NamedQuery on Session` using `Sql.named`.
-- [x] `openPostgreSqlConnection` returns `Future<Connection>` with UTC timezone and SSL mode config.
-- [x] All occurrences of `PostgreSQLConnection` and `PostgreSQLResultRow` are updated.
-- [x] `fvm dart analyze unpub` reports 0 errors regarding postgres.
+- [x] `user_role` enum includes `'customer'` (with `'client'` preserved as backward-compatible alias).
+- [x] `sessions` table created in PostgreSQL with `id`, `user_id`, `created_at`, `expires_at` and indexes.
+- [x] `TokenStore` interface defines `createSession`, `findSession`, `deleteSession`, `deleteUserSessions`.
+- [x] `PostgreSqlTokenStore` implements session methods; `findSession` joins `users` where `u.is_disabled = FALSE` and `expires_at > NOW()`.
+- [x] Unit tests pass in `aviary_server/test/auth_token_store_test.dart`.
 **Verification:**
-- [x] Tests pass: `cd unpub && fvm dart test` (33/33 passed)
+- [x] `cd aviary_server && export AVIARY_TEST_DB_URI='postgresql://postgres:postgres@localhost:5432/dart_pub_test?sslmode=disable' && fvm dart test test/auth_token_store_test.dart`
 **Dependencies:** None
 **Files likely touched:**
-- `unpub/lib/src/postgresql_connection.dart`
-- `unpub/lib/src/postgresql_meta_store.dart`
-- `unpub/lib/src/postgresql_token_store.dart`
-- `unpub/test/utils.dart`
-- `unpub/test/auth_session_http_test.dart`
-- `unpub/test/unpub_test.dart`
-- `unpub/test/upload_get_http_test.dart`
-**Estimated scope:** Medium (4-7 files)
+- `aviary_server/lib/src/token_store.dart`
+- `aviary_server/lib/src/postgresql_token_store.dart`
+- `aviary_server/test/auth_token_store_test.dart`
+**Estimated scope:** Medium (3 files)
 
 ---
 
-## Task 2: Remove Legacy Auth Paths & Unused Packages
-**Description:** Remove legacy `--download-token`, `--admin-emails`, `--token-database`, Google OAuth upload client (`googleapis`), and the unneeded `unpub_auth` package. Ensure admin authority relies strictly on `users.role = 'admin'`.
+## Task 2: Persistent Web Session Auth & User Disablement Cutoff
+**Description:** Refactor `App` in `aviary_server/lib/src/app.dart` to use the database-backed `TokenStore` for session lookup, login, and logout. Ensure that disabling an account via `disableUser` instantly deletes all active sessions and blocks token lookup.
 **Acceptance criteria:**
-- [x] `unpub/bin/unpub.dart` simplified to use single Postgres DB and CLI arguments.
-- [x] `App` constructor stripped of `googleapisProxy`, `downloadToken`, `adminEmails`.
-- [x] `_isOperatorAdmin` checks `user.role == 'admin'` in database.
-- [x] Legacy `unpub_auth/` directory and standalone token CLI tools removed.
-- [x] Google APIs dependency removed from `unpub/pubspec.yaml`.
+- [x] `App` removes in-memory `_sessions` map and delegates session storage to `TokenStore`.
+- [x] `POST /auth/login` creates a session in PostgreSQL and sets the `aviary_session` cookie (`Max-Age=2592000`, `HttpOnly`, `SameSite=Lax`).
+- [x] `POST /auth/logout` deletes the session from PostgreSQL and expires the cookie (`Max-Age=0`).
+- [x] `POST /admin/users/<id>/disable` calls `disableUser`, which deletes all active sessions for the user and marks `is_disabled = TRUE`.
+- [x] A disabled user's existing session or token immediately yields 401 on next request.
 **Verification:**
-- [x] Tests pass: `cd unpub && fvm dart test test/auth_session_http_test.dart`
-- [x] Grep verify: No references to `googleapisProxy` or `downloadToken` in `unpub/lib/src/app.dart`.
+- [x] `cd aviary_server && export AVIARY_TEST_DB_URI='postgresql://postgres:postgres@localhost:5432/dart_pub_test?sslmode=disable' && fvm dart test test/auth_session_http_test.dart`
 **Dependencies:** Task 1
 **Files likely touched:**
-- `unpub/bin/unpub.dart`
-- `unpub/lib/src/app.dart`
-- `unpub/lib/src/token_store.dart`
-- `unpub/lib/src/postgresql_token_store.dart`
-- `unpub/pubspec.yaml`
-- `pubspec.yaml`
-**Estimated scope:** Medium (5 files)
+- `aviary_server/lib/src/app.dart`
+- `aviary_server/lib/src/postgresql_token_store.dart`
+- `aviary_server/test/auth_session_http_test.dart`
+**Estimated scope:** Medium (3 files)
 
 ---
 
-## Task 3: Rebrand Codebase to Aviary
-**Description:** Rename packages and directories from `unpub` to `aviary` (`aviary_server`, `aviary_web`, `aviary_api`, `aviary_aws`). Update package identifiers, library imports, session cookie name (`aviary_session`), tarball directory (`aviary-packages`), and CLI command (`aviary`).
+## Task 3: Pub Error Protocol & RFC 6750 `WWW-Authenticate` Challenges
+**Description:** Implement RFC 6750 / Pub-compliant `WWW-Authenticate: Bearer realm="pub", message="..."` header formatting in `App` for 401 and 403 responses, ensuring `dart pub` outputs clear CLI errors for unauthenticated, expired, disabled, or unauthorized requests.
 **Acceptance criteria:**
-- [x] Directories renamed (`unpub` -> `aviary_server`, `unpub_web` -> `aviary_web`, `unpub_aws` -> `aviary_aws`).
-- [x] Root `pubspec.yaml` workspace points to `aviary_server`, `aviary_server/lib/aviary_api`, `aviary_aws`, `aviary_web`.
-- [x] All `package:unpub/` references replaced with `package:aviary_server/`.
-- [x] Session cookie renamed to `aviary_session`.
-- [x] `LICENSE` preserves original Rongjian Zhang notice and appends 2026 Pranav Murali notice.
-- [x] `CHANGELOG.md` updated with 4.0.0 release notes.
+- [x] 401 Unauthorized responses on protected endpoints include `WWW-Authenticate: Bearer realm="pub", message="<reason>"`.
+- [x] Expired tokens return 401 with `WWW-Authenticate: Bearer realm="pub", error="invalid_token", message="The provided Aviary token has expired."`.
+- [x] Disabled accounts return 401 with `WWW-Authenticate: Bearer realm="pub", error="invalid_token", message="Account has been disabled. Contact your registry administrator."`.
+- [x] Download-only tokens attempting to publish packages receive 403 Forbidden with `WWW-Authenticate: Bearer realm="pub", error="insufficient_scope", message="Publishing packages requires developer permissions."`.
+- [x] All error responses return standard JSON payload `{"error": {"message": "<reason>"}}`.
 **Verification:**
-- [x] `git grep -i unpub` returns 0 results outside of `LICENSE`, `CHANGELOG.md`, `docs/`, and legacy static bundle.
+- [x] Integration tests in `aviary_server/test/auth_session_http_test.dart` verify status codes, headers, and body structures.
 **Dependencies:** Task 2
 **Files likely touched:**
-- `pubspec.yaml`
-- `aviary_server/pubspec.yaml`
-- `aviary_web/pubspec.yaml`
-- `aviary_aws/pubspec.yaml`
-- `aviary_server/bin/aviary.dart`
-- `aviary_server/lib/aviary_server.dart`
-- `LICENSE`
-- `CHANGELOG.md`
-**Estimated scope:** Large (Workspace rename)
+- `aviary_server/lib/src/app.dart`
+- `aviary_server/test/auth_session_http_test.dart`
+**Estimated scope:** Small (2 files)
 
 ---
 
-## Task 4: Code Generation, Static Analysis & Monorepo Verification
-**Description:** Regenerate serialization code and localization files. Bootstrap the monorepo and run static analysis across all packages to guarantee 0 errors and 0 warnings.
+## Task 4: Scoped Token Management & Web Client Sync
+**Description:** Validate scoped token creation and management (`can_publish`, `can_download`), ensure masked token display on listing, and sync `customer` role handling across `aviary_web`.
 **Acceptance criteria:**
-- [x] `fvm dart run melos bootstrap` succeeds cleanly.
-- [x] `build_runner` and `flutter gen-l10n` finish without error.
-- [x] `fvm dart run melos analyze` reports 0 errors and 0 warnings across all packages.
-- [x] All unit and integration tests pass via `fvm dart run melos run test`.
+- [x] `POST /admin/tokens` accepts `can_publish` and `can_download` flags.
+- [x] `GET /admin/tokens` and `GET /admin/tokens/me` return masked tokens (`<prefix>_***`).
+- [x] `aviary_web` recognizes `customer` role (alongside `client`, `developer`, `admin`).
+- [x] `fvm dart run melos analyze` reports 0 errors and 0 warnings across all 4 workspace packages.
+- [x] All tests in `aviary_server` and `aviary_web` pass.
 **Verification:**
-- [x] Static analysis: `fvm dart run melos analyze`
-- [x] Test execution: `fvm dart run melos run test`
+- [x] `fvm dart run melos analyze`
+- [x] `cd aviary_server && export AVIARY_TEST_DB_URI='postgresql://postgres:postgres@localhost:5432/dart_pub_test?sslmode=disable' && fvm dart test`
+- [x] `cd aviary_web && fvm flutter test`
 **Dependencies:** Task 3
 **Files likely touched:**
-- Generated code (`.g.dart`, l10n)
-**Estimated scope:** Small (Build & Verify)
+- `aviary_server/lib/src/app.dart`
+- `aviary_server/lib/src/postgresql_token_store.dart`
+- `aviary_web/lib/src/core/auth/auth_session.dart`
+- `aviary_web/lib/src/features/admin/data/admin_models.dart`
+**Estimated scope:** Medium (4 files)
 
 ---
 
-## Checkpoint: aviary-foundation Complete
-- [x] Workspace compiles cleanly on Flutter 3.47.8 / Dart 3.13.7.
-- [x] Analyzer reports 0 errors and 0 warnings.
-- [x] Database tests pass against PostgreSQL 16.
-- [x] Module ready to unblock `auth-tokens` (Module 2).
+## Checkpoint: auth-tokens Complete
+- [x] Database schema migrated with `sessions` table and `customer` role.
+- [x] Database-backed session auth working end-to-end.
+- [x] Instant cutoff verified on disabled accounts for both sessions and tokens.
+- [x] `WWW-Authenticate` headers verified with `dart pub` compatible messages.
+- [x] 0 analyzer errors/warnings across monorepo.
+- [x] Ready to unblock Module 3 (`package-visibility`).
