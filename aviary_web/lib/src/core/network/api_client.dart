@@ -46,6 +46,10 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> loginWithToken(String token) {
+    return post('/auth/login', body: {'token': token.trim()});
+  }
+
   Future<Map<String, dynamic>> getCurrentUser() => get('/auth/me');
 
   Future<Map<String, dynamic>> createToken({

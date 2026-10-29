@@ -48,6 +48,17 @@ class AuthSession extends ChangeNotifier {
     }
   }
 
+  Future<bool> loginWithToken(String token) async {
+    try {
+      final response = await _apiClient.loginWithToken(token);
+      _applySessionData(response['data'] as Map<String, dynamic>);
+      notifyListeners();
+      return isLoggedIn;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> logout() async {
     try {
       await _apiClient.post(

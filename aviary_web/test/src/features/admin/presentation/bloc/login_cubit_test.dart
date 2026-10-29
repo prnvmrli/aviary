@@ -52,14 +52,58 @@ void main() {
     expect(cubit.state.errorType, isNull);
     expect(cubit.state.success, true);
   });
+
+  test('LoginCubit emits emptyToken when token is missing', () async {
+    final authSession = _FakeAuthSession(nextTokenLoginResult: true);
+    final cubit = LoginCubit(authSession);
+    addTearDown(cubit.close);
+
+    await cubit.loginWithToken();
+
+    expect(cubit.state.errorType, LoginErrorType.emptyToken);
+    expect(cubit.state.success, false);
+  });
+
+  test('LoginCubit emits invalidToken when auth rejects token login', () async {
+    final authSession = _FakeAuthSession(nextTokenLoginResult: false);
+    final cubit = LoginCubit(authSession);
+    addTearDown(cubit.close);
+
+    cubit.onTokenChanged('bad-token');
+    await cubit.loginWithToken();
+
+    expect(authSession.lastToken, 'bad-token');
+    expect(cubit.state.loading, false);
+    expect(cubit.state.errorType, LoginErrorType.invalidToken);
+    expect(cubit.state.success, false);
+  });
+
+  test('LoginCubit emits success when auth accepts token login', () async {
+    final authSession = _FakeAuthSession(nextTokenLoginResult: true);
+    final cubit = LoginCubit(authSession);
+    addTearDown(cubit.close);
+
+    cubit.onTokenChanged('valid-token');
+    await cubit.loginWithToken();
+
+    expect(authSession.lastToken, 'valid-token');
+    expect(cubit.state.loading, false);
+    expect(cubit.state.errorType, isNull);
+    expect(cubit.state.success, true);
+  });
 }
 
 class _FakeAuthSession extends AuthSession {
-  _FakeAuthSession({this.nextPasswordLoginResult = true}) : super(ApiClient());
+  _FakeAuthSession({
+    this.nextPasswordLoginResult = true,
+    this.nextTokenLoginResult = true,
+  }) : super(ApiClient());
 
   final bool nextPasswordLoginResult;
+  final bool nextTokenLoginResult;
   String? lastEmail;
   String? lastPassword;
+  String? lastToken;
 
   @override
   Future<bool> loginWithPassword({
@@ -69,5 +113,11 @@ class _FakeAuthSession extends AuthSession {
     lastEmail = email;
     lastPassword = password;
     return nextPasswordLoginResult;
+  }
+
+  @override
+  Future<bool> loginWithToken(String token) async {
+    lastToken = token;
+    return nextTokenLoginResult;
   }
 }

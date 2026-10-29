@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_session.dart';
+import '../../core/theme/aviary_theme.dart';
+import 'master_footer.dart';
 import 'top_header.dart';
 
 class AppScaffold extends StatelessWidget {
@@ -9,6 +11,7 @@ class AppScaffold extends StatelessWidget {
     required this.searchQuery,
     required this.onSearch,
     required this.body,
+    this.showFooter = true,
     super.key,
   });
 
@@ -16,44 +19,24 @@ class AppScaffold extends StatelessWidget {
   final String? searchQuery;
   final ValueChanged<String> onSearch;
   final Widget body;
+  final bool showFooter;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AviaryColors.darkCanvas : AviaryColors.lightCanvas;
+
     return Scaffold(
-      body: Stack(
+      backgroundColor: canvas,
+      body: Column(
         children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: isDark
-                      ? const [
-                          Color(0xFF0C1118),
-                          Color(0xFF101825),
-                          Color(0xFF131E2D),
-                        ]
-                      : const [
-                          Color(0xFFF2F7FD),
-                          Color(0xFFEEF4FA),
-                          Color(0xFFF8FAFD),
-                        ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-            ),
+          TopHeader(
+            authSession: authSession,
+            searchQuery: searchQuery,
+            onSearch: onSearch,
           ),
-          Column(
-            children: [
-              TopHeader(
-                authSession: authSession,
-                searchQuery: searchQuery,
-                onSearch: onSearch,
-              ),
-              Expanded(child: body),
-            ],
-          ),
+          Expanded(child: body),
+          if (showFooter) const MasterFooter(),
         ],
       ),
     );

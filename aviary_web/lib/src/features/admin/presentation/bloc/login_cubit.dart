@@ -6,6 +6,7 @@ class LoginState {
   const LoginState({
     this.email = '',
     this.password = '',
+    this.token = '',
     this.loading = false,
     this.errorType,
     this.success = false,
@@ -13,6 +14,7 @@ class LoginState {
 
   final String email;
   final String password;
+  final String token;
   final bool loading;
   final LoginErrorType? errorType;
   final bool success;
@@ -20,6 +22,7 @@ class LoginState {
   LoginState copyWith({
     String? email,
     String? password,
+    String? token,
     bool? loading,
     LoginErrorType? errorType,
     bool clearErrorType = false,
@@ -28,6 +31,7 @@ class LoginState {
     return LoginState(
       email: email ?? this.email,
       password: password ?? this.password,
+      token: token ?? this.token,
       loading: loading ?? this.loading,
       errorType: clearErrorType ? null : (errorType ?? this.errorType),
       success: success ?? this.success,
@@ -35,7 +39,12 @@ class LoginState {
   }
 }
 
-enum LoginErrorType { emptyCredentials, invalidCredentials }
+enum LoginErrorType {
+  emptyCredentials,
+  invalidCredentials,
+  emptyToken,
+  invalidToken,
+}
 
 class LoginCubit extends Cubit<LoginState> {
   LoginCubit(this._authSession) : super(const LoginState());
@@ -48,6 +57,34 @@ class LoginCubit extends Cubit<LoginState> {
 
   void onPasswordChanged(String value) {
     emit(state.copyWith(password: value, clearErrorType: true, success: false));
+  }
+
+  void onTokenChanged(String value) {
+    emit(state.copyWith(token: value, clearErrorType: true, success: false));
+  }
+
+  Future<void> loginWithToken() async {
+    final token = state.token.trim();
+    if (token.isEmpty) {
+      emit(
+        state.copyWith(errorType: LoginErrorType.emptyToken, success: false),
+      );
+      return;
+    }
+
+    emit(state.copyWith(loading: true, clearErrorType: true, success: false));
+    final isValid = await _authSession.loginWithToken(token);
+    if (!isValid) {
+      emit(
+        state.copyWith(
+          loading: false,
+          errorType: LoginErrorType.invalidToken,
+          success: false,
+        ),
+      );
+      return;
+    }
+    emit(state.copyWith(loading: false, success: true));
   }
 
   Future<void> login() async {
