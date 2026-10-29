@@ -14,9 +14,19 @@ class PostgreSqlMetaStore extends MetaStore {
   final Connection _db;
   final Future<void> _ready;
 
+  Future<void> get ready => _ready;
+
   PostgreSqlMetaStore(this._db) : _ready = _ensureSchema(_db);
 
   static Future<void> _ensureSchema(Connection db) async {
+    await db.query('''
+      DO \$\$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'package_visibility') THEN
+          CREATE TYPE package_visibility AS ENUM ('catalog', 'dependency', 'internal');
+        END IF;
+      END \$\$;
+    ''');
     await db.query('''
       CREATE TABLE IF NOT EXISTS $packageTable (
         name TEXT PRIMARY KEY,
@@ -25,8 +35,13 @@ class PostgreSqlMetaStore extends MetaStore {
         uploaders TEXT[] NOT NULL DEFAULT ARRAY[]::text[],
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        download BIGINT NOT NULL DEFAULT 0
+        download BIGINT NOT NULL DEFAULT 0,
+        visibility package_visibility NOT NULL DEFAULT 'catalog'
       )
+    ''');
+    await db.query('''
+      ALTER TABLE $packageTable
+      ADD COLUMN IF NOT EXISTS visibility package_visibility NOT NULL DEFAULT 'catalog';
     ''');
     await db.query('''
       CREATE TABLE IF NOT EXISTS $statsTable (
@@ -42,6 +57,9 @@ class PostgreSqlMetaStore extends MetaStore {
     await db.query(
       'CREATE INDEX IF NOT EXISTS idx_packages_download ON $packageTable(download DESC)',
     );
+    await db.query(
+      'CREATE INDEX IF NOT EXISTS idx_packages_visibility ON $packageTable(visibility)',
+    );
   }
 
   @override
@@ -49,7 +67,7 @@ class PostgreSqlMetaStore extends MetaStore {
     await _ready;
     final rows = await _db.query(
       '''
-      SELECT name, versions, private, uploaders, created_at, updated_at, download
+      SELECT name, versions, private, uploaders, created_at, updated_at, download, visibility::text
       FROM $packageTable
       WHERE name = @name
       LIMIT 1
@@ -141,6 +159,28 @@ class PostgreSqlMetaStore extends MetaStore {
     unawaited(_increaseDownloads(name));
   }
 
+  @override
+  Future<void> updatePackageVisibility(String name, String visibility) async {
+    await _ready;
+    final valid = {'catalog', 'dependency', 'internal'};
+    if (!valid.contains(visibility)) {
+      throw ArgumentError.value(
+        visibility,
+        'visibility',
+        "Must be 'catalog', 'dependency', or 'internal'",
+      );
+    }
+    await _db.query(
+      '''
+      UPDATE $packageTable
+      SET visibility = @visibility::package_visibility,
+          updated_at = NOW()
+      WHERE name = @name
+      ''',
+      substitutionValues: {'name': name, 'visibility': visibility},
+    );
+  }
+
   Future<void> _increaseDownloads(String name) async {
     await _ready;
     await _db.query(
@@ -170,6 +210,7 @@ class PostgreSqlMetaStore extends MetaStore {
     String? keyword,
     String? uploader,
     String? dependency,
+    String? visibility,
   }) async {
     await _ready;
     final clauses = <String>[];
@@ -193,6 +234,12 @@ class PostgreSqlMetaStore extends MetaStore {
       ''');
       vars['dependency'] = dependency.trim();
     }
+    if (visibility != null &&
+        visibility.trim().isNotEmpty &&
+        visibility != 'all') {
+      clauses.add('visibility = @visibility::package_visibility');
+      vars['visibility'] = visibility.trim();
+    }
 
     final whereClause = clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}';
     final sortField = _resolveSortField(sort);
@@ -207,7 +254,7 @@ class PostgreSqlMetaStore extends MetaStore {
     vars['limit'] = size;
     vars['offset'] = size * page;
     final rows = await _db.query('''
-      SELECT name, versions, private, uploaders, created_at, updated_at, download
+      SELECT name, versions, private, uploaders, created_at, updated_at, download, visibility::text
       FROM $packageTable
       $whereClause
       ORDER BY $sortField $sortDirection
@@ -252,6 +299,9 @@ class PostgreSqlMetaStore extends MetaStore {
       (row[4] as DateTime).toUtc(),
       (row[5] as DateTime).toUtc(),
       (row[6] as num).toInt(),
+      visibility: row.length > 7 && row[7] != null
+          ? row[7].toString()
+          : 'catalog',
     );
   }
 

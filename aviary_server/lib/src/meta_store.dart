@@ -11,6 +11,8 @@ abstract class MetaStore {
 
   void increaseDownloads(String name, String version);
 
+  Future<void> updatePackageVisibility(String name, String visibility);
+
   Future<AviaryQueryResult> queryPackages({
     required int size,
     required int page,
@@ -18,5 +20,6 @@ abstract class MetaStore {
     String? keyword,
     String? uploader,
     String? dependency,
+    String? visibility,
   });
 }

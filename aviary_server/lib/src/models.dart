@@ -46,6 +46,7 @@ class AviaryPackage {
   final DateTime updatedAt;
 
   final int? download;
+  final String visibility;
 
   AviaryPackage(
     this.name,
@@ -54,8 +55,9 @@ class AviaryPackage {
     this.uploaders,
     this.createdAt,
     this.updatedAt,
-    this.download,
-  );
+    this.download, {
+    this.visibility = 'catalog',
+  });
 
   factory AviaryPackage.fromJson(Map<String, dynamic> map) =>
       _$AviaryPackageFromJson(map);

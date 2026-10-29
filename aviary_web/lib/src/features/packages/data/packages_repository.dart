@@ -8,9 +8,11 @@ class PackagesRepository {
   final ApiClient _apiClient;
 
   Future<ListApi> fetchPackages({
-    int size = 10,
+    int size = 15,
     int page = 0,
     String? query,
+    String? visibility,
+    String? sort,
   }) async {
     final response = await _apiClient.get(
       '/webapi/packages',
@@ -18,6 +20,9 @@ class PackagesRepository {
         'size': '$size',
         'page': '$page',
         if (query != null && query.isNotEmpty) 'q': query,
+        if (visibility != null && visibility.isNotEmpty)
+          'visibility': visibility,
+        if (sort != null && sort.isNotEmpty) 'sort': sort,
       },
     );
     return ListApi.fromJson(response['data'] as Map<String, dynamic>);

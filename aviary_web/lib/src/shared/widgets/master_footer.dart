@@ -83,12 +83,22 @@ class _MasterFooterState extends State<MasterFooter>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text(
-                      '© 2026 Aviary Inc. Enterprise Package Registry. All rights reserved.',
-                      style: TextStyle(color: textMuted, fontSize: 13),
+                    Flexible(
+                      child: Text(
+                        '© 2026 Aviary Inc. Enterprise Package Registry. All rights reserved.',
+                        style: TextStyle(color: textMuted, fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
+                    const SizedBox(width: 12),
                     _telemetryPill(isDark),
-                    _footerLinks(textMuted),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: _footerLinks(textMuted),
+                      ),
+                    ),
                   ],
                 ),
         ),

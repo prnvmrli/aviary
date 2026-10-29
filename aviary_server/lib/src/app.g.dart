@@ -43,6 +43,11 @@ Router _$AppRouter(App service) {
   router.add('POST', r'/admin/users/<id>/disable', service.disableUser);
   router.add('POST', r'/admin/users/<id>/enable', service.enableUser);
   router.add('POST', r'/admin/users', service.createUser);
+  router.add(
+    'PATCH',
+    r'/admin/packages/<name>/visibility',
+    service.updatePackageVisibility,
+  );
   router.add('GET', r'/webapi/packages', service.getPackages);
   router.add('GET', r'/packages/<name>.json', service.getPackageVersions);
   router.add(

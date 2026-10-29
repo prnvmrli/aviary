@@ -219,6 +219,21 @@ class App {
           );
         }
 
+        final pkg = await metaStore.queryPackage(resource.packageName);
+        if (pkg != null && pkg.visibility == 'internal') {
+          if (!validated.canPublish) {
+            log(
+              false,
+              HttpStatus.forbidden,
+              'internal package restricted to developers',
+            );
+            return _forbidden(
+              'Package is restricted to internal developers.',
+              'insufficient_scope',
+            );
+          }
+        }
+
         final res = await innerHandler(req);
         await tokenStore!.markTokenUsed(tokenId: validated.tokenId);
         if (resource.kind == _ProtectedResourceKind.download) {
@@ -397,13 +412,23 @@ class App {
     if (token == null || tokenStore == null) return null;
     final validated = await tokenStore!.validateToken(token);
     if (validated == null) return null;
-    return _OperatorIdentity(ownerName: validated.ownerName, token: token);
+    return _OperatorIdentity(
+      ownerName: validated.ownerName,
+      token: token,
+      role: validated.canPublish ? 'developer' : 'customer',
+      canPublish: validated.canPublish,
+    );
   }
 
   Future<_OperatorIdentity?> _authenticateOperator(shelf.Request req) async {
     final session = await _activeSession(req);
     if (session != null) {
-      return _OperatorIdentity(ownerName: session.email, token: null);
+      return _OperatorIdentity(
+        ownerName: session.email,
+        token: null,
+        role: session.role,
+        canPublish: session.role == 'admin' || session.role == 'developer',
+      );
     }
 
     return _operatorFromBearerToken(req);
@@ -1196,6 +1221,41 @@ class App {
     }
   }
 
+  @Route('PATCH', '/admin/packages/<name>/visibility')
+  Future<shelf.Response> updatePackageVisibility(
+    shelf.Request req,
+    String name,
+  ) async {
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManage = await _isOperatorAdmin(operator.ownerName);
+    if (!canManage) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+
+    final pkg = await metaStore.queryPackage(name);
+    if (pkg == null) {
+      return _badRequest('package not exists', status: HttpStatus.notFound);
+    }
+
+    final bodyRaw = await req.readAsString();
+    final body = bodyRaw.trim().isEmpty
+        ? <String, dynamic>{}
+        : (json.decode(bodyRaw) as Map<String, dynamic>);
+    final visibility = body['visibility']?.toString().trim();
+    if (visibility == null ||
+        !{'catalog', 'dependency', 'internal'}.contains(visibility)) {
+      return _badRequest(
+        "Invalid visibility: must be 'catalog', 'dependency', or 'internal'.",
+      );
+    }
+
+    await metaStore.updatePackageVisibility(name, visibility);
+    return _okWithJson({
+      'data': {'name': name, 'visibility': visibility},
+    });
+  }
+
   @Route.get('/webapi/packages')
   Future<shelf.Response> getPackages(shelf.Request req) async {
     var params = req.requestedUri.queryParameters;
@@ -1203,6 +1263,26 @@ class App {
     var page = int.tryParse(params['page'] ?? '') ?? 0;
     var sort = params['sort'] ?? 'download';
     var q = params['q'];
+
+    final operator = await _authenticateOperator(req);
+    final isPrivileged =
+        operator != null &&
+        (operator.canPublish ||
+            operator.role == 'admin' ||
+            operator.role == 'developer');
+
+    String? requestedVisibility = params['visibility'];
+    String? visibilityFilter;
+    if (isPrivileged) {
+      if (requestedVisibility != null &&
+          requestedVisibility.trim().isNotEmpty) {
+        visibilityFilter = requestedVisibility.trim() == 'all'
+            ? null
+            : requestedVisibility.trim();
+      }
+    } else {
+      visibilityFilter = 'catalog';
+    }
 
     String? keyword;
     String? uploader;
@@ -1224,6 +1304,7 @@ class App {
       keyword: keyword,
       uploader: uploader,
       dependency: dependency,
+      visibility: visibilityFilter,
     );
 
     var data = ListApi(result.count, [
@@ -1234,6 +1315,7 @@ class App {
           getPackageTags(package.versions.last.pubspec),
           package.versions.last.version,
           package.updatedAt,
+          visibility: package.visibility,
         ),
     ]);
 
@@ -1270,6 +1352,18 @@ class App {
     var package = await metaStore.queryPackage(name);
     if (package == null) {
       return _okWithJson({'error': 'package not exists'});
+    }
+
+    if (package.visibility == 'internal') {
+      final operator = await _authenticateOperator(req);
+      final isPrivileged =
+          operator != null &&
+          (operator.canPublish ||
+              operator.role == 'admin' ||
+              operator.role == 'developer');
+      if (!isPrivileged) {
+        return _okWithJson({'error': 'package not exists'});
+      }
     }
 
     AviaryVersion? packageVersion;
@@ -1323,6 +1417,7 @@ class App {
       authors,
       depMap.keys.toList(),
       getPackageTags(packageVersion.pubspec),
+      visibility: package.visibility,
     );
 
     return _okWithJson({'data': data.toJson()});
@@ -1430,6 +1525,13 @@ class _ProtectedResource {
 class _OperatorIdentity {
   final String ownerName;
   final String? token;
+  final String? role;
+  final bool canPublish;
 
-  _OperatorIdentity({required this.ownerName, required this.token});
+  _OperatorIdentity({
+    required this.ownerName,
+    required this.token,
+    this.role,
+    this.canPublish = false,
+  });
 }

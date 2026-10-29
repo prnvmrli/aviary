@@ -459,6 +459,9 @@ class _MemoryMetaStore implements aviary.MetaStore {
   }
 
   @override
+  Future<void> updatePackageVisibility(String name, String visibility) async {}
+
+  @override
   Future<aviary.AviaryQueryResult> queryPackages({
     required int size,
     required int page,
@@ -466,6 +469,7 @@ class _MemoryMetaStore implements aviary.MetaStore {
     String? keyword,
     String? uploader,
     String? dependency,
+    String? visibility,
   }) async {
     return aviary.AviaryQueryResult(1, [_package]);
   }

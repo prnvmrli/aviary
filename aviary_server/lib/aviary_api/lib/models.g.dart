@@ -25,6 +25,7 @@ ListApiPackage _$ListApiPackageFromJson(Map<String, dynamic> json) =>
       (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
       json['latest'] as String,
       DateTime.parse(json['updatedAt'] as String),
+      visibility: json['visibility'] as String? ?? 'catalog',
     );
 
 Map<String, dynamic> _$ListApiPackageToJson(ListApiPackage instance) =>
@@ -34,6 +35,7 @@ Map<String, dynamic> _$ListApiPackageToJson(ListApiPackage instance) =>
       'tags': instance.tags,
       'latest': instance.latest,
       'updatedAt': instance.updatedAt.toIso8601String(),
+      'visibility': instance.visibility,
     };
 
 DetailViewVersion _$DetailViewVersionFromJson(Map<String, dynamic> json) =>
@@ -66,6 +68,7 @@ WebapiDetailView _$WebapiDetailViewFromJson(Map<String, dynamic> json) =>
           ?.map((e) => e as String)
           .toList(),
       (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
+      visibility: json['visibility'] as String? ?? 'catalog',
     );
 
 Map<String, dynamic> _$WebapiDetailViewToJson(WebapiDetailView instance) =>
@@ -82,4 +85,5 @@ Map<String, dynamic> _$WebapiDetailViewToJson(WebapiDetailView instance) =>
       'authors': instance.authors,
       'dependencies': instance.dependencies,
       'tags': instance.tags,
+      'visibility': instance.visibility,
     };

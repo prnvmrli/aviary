@@ -33,6 +33,8 @@ class PackageListCubit extends Cubit<PackageListState> {
     required int size,
     required int page,
     String? searchQuery,
+    String? visibility,
+    String? sort,
   }) async {
     emit(const PackageListLoading());
     try {
@@ -40,6 +42,8 @@ class PackageListCubit extends Cubit<PackageListState> {
         size: size,
         page: page,
         query: searchQuery,
+        visibility: visibility,
+        sort: sort,
       );
       emit(PackageListLoaded(result));
     } catch (error) {

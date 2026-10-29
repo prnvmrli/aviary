@@ -39,6 +39,7 @@ AviaryPackage _$AviaryPackageFromJson(Map<String, dynamic> json) =>
       identity(json['createdAt'] as DateTime),
       identity(json['updatedAt'] as DateTime),
       (json['download'] as num?)?.toInt(),
+      visibility: json['visibility'] as String? ?? 'catalog',
     );
 
 Map<String, dynamic> _$AviaryPackageToJson(AviaryPackage instance) =>
@@ -50,6 +51,7 @@ Map<String, dynamic> _$AviaryPackageToJson(AviaryPackage instance) =>
       'createdAt': identity(instance.createdAt),
       'updatedAt': identity(instance.updatedAt),
       'download': instance.download,
+      'visibility': instance.visibility,
     };
 
 AviaryQueryResult _$AviaryQueryResultFromJson(Map<String, dynamic> json) =>

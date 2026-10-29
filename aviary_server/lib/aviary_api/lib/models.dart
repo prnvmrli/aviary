@@ -20,14 +20,16 @@ class ListApiPackage {
   List<String> tags;
   String latest;
   DateTime updatedAt;
+  String visibility;
 
   ListApiPackage(
     this.name,
     this.description,
     this.tags,
     this.latest,
-    this.updatedAt,
-  );
+    this.updatedAt, {
+    this.visibility = 'catalog',
+  });
 
   factory ListApiPackage.fromJson(Map<String, dynamic> map) =>
       _$ListApiPackageFromJson(map);
@@ -61,6 +63,7 @@ class WebapiDetailView {
   List<String?> authors;
   List<String>? dependencies;
   List<String> tags;
+  String visibility;
 
   WebapiDetailView(
     this.name,
@@ -74,8 +77,9 @@ class WebapiDetailView {
     this.versions,
     this.authors,
     this.dependencies,
-    this.tags,
-  );
+    this.tags, {
+    this.visibility = 'catalog',
+  });
 
   factory WebapiDetailView.fromJson(Map<String, dynamic> map) =>
       _$WebapiDetailViewFromJson(map);
