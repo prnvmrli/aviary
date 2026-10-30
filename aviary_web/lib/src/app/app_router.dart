@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/admin/presentation/pages/admin_operations_page.dart';
 import '../features/admin/presentation/pages/admin_tokens_page.dart';
 import '../features/admin/presentation/pages/login_page.dart';
 import '../features/packages/presentation/pages/package_detail_page.dart';
@@ -20,16 +21,20 @@ GoRouter createAppRouter(AppDependencies dependencies) {
     refreshListenable: dependencies.authSession,
     redirect: (context, state) {
       final path = state.uri.path;
-      final isDashboardPath = path.startsWith('/dashboard');
+      final isTokensPath =
+          path.startsWith('/tokens') || path.startsWith('/dashboard');
       final isAdminPath = path.startsWith('/admin');
       final isLoginPath = path == '/login';
-      final isProtectedPath = isDashboardPath || isAdminPath;
+      final isProtectedPath = isTokensPath || isAdminPath;
 
       if (isProtectedPath && !dependencies.authSession.isLoggedIn) {
         return LoginRoute(from: state.uri.toString()).location;
       }
+      if (isAdminPath && !dependencies.authSession.isAdmin) {
+        return const PackagesRoute().location;
+      }
       if (isLoginPath && dependencies.authSession.isLoggedIn) {
-        return const DashboardRoute().location;
+        return const PackagesRoute().location;
       }
       return null;
     },
@@ -138,9 +143,23 @@ class LoginRoute extends GoRouteData with $LoginRoute {
   }
 }
 
-@TypedGoRoute<DashboardRoute>(path: '/dashboard')
-class DashboardRoute extends GoRouteData with $DashboardRoute {
-  const DashboardRoute();
+@TypedGoRoute<AdminOperationsRoute>(path: '/admin')
+class AdminOperationsRoute extends GoRouteData with $AdminOperationsRoute {
+  const AdminOperationsRoute();
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) {
+    return AdminOperationsPage(
+      authSession: _dependencies.authSession,
+      adminRepository: _dependencies.adminRepository,
+      packagesRepository: _dependencies.packagesRepository,
+    );
+  }
+}
+
+@TypedGoRoute<TokensRoute>(path: '/tokens')
+class TokensRoute extends GoRouteData with $TokensRoute {
+  const TokensRoute();
 
   @override
   Widget build(BuildContext context, GoRouterState state) {
@@ -151,12 +170,22 @@ class DashboardRoute extends GoRouteData with $DashboardRoute {
   }
 }
 
+@TypedGoRoute<DashboardRoute>(path: '/dashboard')
+class DashboardRoute extends GoRouteData with $DashboardRoute {
+  const DashboardRoute();
+
+  @override
+  String? redirect(BuildContext context, GoRouterState state) {
+    return const TokensRoute().location;
+  }
+}
+
 @TypedGoRoute<AdminTokensLegacyRoute>(path: '/admin/tokens')
 class AdminTokensLegacyRoute extends GoRouteData with $AdminTokensLegacyRoute {
   const AdminTokensLegacyRoute();
 
   @override
   String? redirect(BuildContext context, GoRouterState state) {
-    return const DashboardRoute().location;
+    return const TokensRoute().location;
   }
 }

@@ -51,4 +51,53 @@ class AdminRepository {
     final data = (response['data'] as List).cast<Map<String, dynamic>>();
     return data.map(DownloadLog.fromJson).toList(growable: false);
   }
+
+  Future<AdminStats> getAdminStats() async {
+    final response = await _apiClient.get('/admin/stats');
+    final data = response['data'] as Map<String, dynamic>;
+    return AdminStats.fromJson(data);
+  }
+
+  Future<List<AdminAccessRequest>> listAccessRequests({String? status}) async {
+    final queryParameters = <String, String>{};
+    if (status != null && status.isNotEmpty) {
+      queryParameters['status'] = status;
+    }
+    final response = await _apiClient.get(
+      '/admin/access-requests',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    );
+    final data = (response['data'] as List).cast<Map<String, dynamic>>();
+    return data.map(AdminAccessRequest.fromJson).toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> approveAccessRequest(
+    int id, {
+    String tier = 'enterprise',
+    int durationDays = 365,
+  }) async {
+    final response = await _apiClient.post(
+      '/admin/access-requests/$id/approve',
+      body: {'tier': tier, 'duration_days': durationDays},
+    );
+    return (response['data'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> declineAccessRequest(int id) async {
+    final response = await _apiClient.post(
+      '/admin/access-requests/$id/decline',
+      body: const {},
+    );
+    return (response['data'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+  }
+
+  Future<void> updatePackageVisibility(
+    String packageName,
+    String visibility,
+  ) async {
+    await _apiClient.patch(
+      '/admin/packages/$packageName/visibility',
+      body: {'visibility': visibility},
+    );
+  }
 }

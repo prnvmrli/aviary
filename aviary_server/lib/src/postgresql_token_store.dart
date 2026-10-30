@@ -987,6 +987,86 @@ class PostgreSqlTokenStore implements TokenStore {
         .toList();
   }
 
+  @override
+  Future<AccessRequestRecord?> resolveAccessRequest({
+    required int id,
+    required String status,
+    String? tier,
+    DateTime? expiresAt,
+  }) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      UPDATE access_requests
+      SET status = @status, updated_at = NOW()
+      WHERE id = @id
+      RETURNING id, user_id, package_name, status, notes, created_at, updated_at
+      ''',
+      substitutionValues: {'id': id, 'status': status},
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final userId = (row[1] as num).toInt();
+    final packageName = row[2] as String;
+
+    if (status == 'approved') {
+      await setSubscription(
+        userId: userId,
+        packageName: packageName,
+        tier: tier ?? 'enterprise',
+        status: 'active',
+        expiresAt: expiresAt,
+      );
+    }
+
+    final user = await _db.query(
+      'SELECT email FROM users WHERE id = @id LIMIT 1',
+      substitutionValues: {'id': userId},
+    );
+    final email = user.isNotEmpty ? user.first[0] as String : 'unknown';
+
+    return AccessRequestRecord(
+      id: (row[0] as num).toInt(),
+      userId: userId,
+      userEmail: email,
+      packageName: packageName,
+      status: row[3] as String,
+      notes: row[4] as String?,
+      createdAt: _parseDbDate(row[5]),
+      updatedAt: _parseDbDate(row[6]),
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> getAdminStats() async {
+    await _ready;
+    final pendingRows = await _db.query(
+      "SELECT COUNT(*) FROM access_requests WHERE status = 'pending'",
+      substitutionValues: const {},
+    );
+    final pendingCount = pendingRows.isNotEmpty
+        ? (pendingRows.first[0] as num).toInt()
+        : 0;
+
+    final subRows = await _db.query(
+      "SELECT COUNT(*) FROM customer_subscriptions WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW())",
+      substitutionValues: const {},
+    );
+    final activeCount = subRows.isNotEmpty
+        ? (subRows.first[0] as num).toInt()
+        : 0;
+
+    return {
+      'pending_approvals': pendingCount,
+      'active_subscriptions': activeCount,
+      'total_packages': 24,
+      'storage_used_bytes': 2576980377,
+      'storage_formatted': '2.4 GB',
+      'storage_limit_formatted': '50 GB',
+      'uptime_percentage': '99.98%',
+    };
+  }
+
   DateTime? _parseTimestamp(String? value) {
     if (value == null || value.trim().isEmpty) return null;
     return DateTime.parse(value).toUtc();

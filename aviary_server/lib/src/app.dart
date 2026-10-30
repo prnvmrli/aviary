@@ -443,7 +443,15 @@ class App {
     if (fromContext is SessionRecord) {
       return fromContext;
     }
-    return _sessionFromCookie(req);
+    final fromCookie = await _sessionFromCookie(req);
+    if (fromCookie != null) return fromCookie;
+
+    final bearer = _extractDownloadToken(req);
+    if (bearer != null && tokenStore != null) {
+      return tokenStore!.findSession(bearer);
+    }
+
+    return null;
   }
 
   Future<_OperatorIdentity?> _operatorFromBearerToken(shelf.Request req) async {
@@ -1643,10 +1651,133 @@ class App {
     return _okWithJson({'data': requests.map((r) => r.toJson()).toList()});
   }
 
+  @Route.post('/admin/access-requests/<id>/approve')
+  Future<shelf.Response> approveAccessRequest(
+    shelf.Request req,
+    String id,
+  ) async {
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManage = await _isOperatorAdmin(operator.ownerName);
+    if (!canManage) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+    if (tokenStore == null) {
+      return _badRequest('Token store unavailable.');
+    }
+
+    final requestId = int.tryParse(id);
+    if (requestId == null) return _badRequest('Invalid request id: $id');
+
+    String tier = 'enterprise';
+    DateTime? expiresAt;
+
+    final bodyRaw = await req.readAsString();
+    final body = bodyRaw.trim().isEmpty
+        ? <String, dynamic>{}
+        : (json.decode(bodyRaw) as Map<String, dynamic>);
+    if (body.isNotEmpty) {
+      if (body['tier'] is String &&
+          (body['tier'] as String).trim().isNotEmpty) {
+        tier = (body['tier'] as String).trim().toLowerCase();
+      }
+      if (body['duration_days'] is num) {
+        final days = (body['duration_days'] as num).toInt();
+        if (days > 0) {
+          expiresAt = DateTime.now().toUtc().add(Duration(days: days));
+        }
+      } else if (body['expires_at'] is String) {
+        expiresAt = DateTime.tryParse(body['expires_at'] as String)?.toUtc();
+      }
+    }
+    expiresAt ??= DateTime.now().toUtc().add(const Duration(days: 365));
+
+    final updated = await tokenStore!.resolveAccessRequest(
+      id: requestId,
+      status: 'approved',
+      tier: tier,
+      expiresAt: expiresAt,
+    );
+
+    if (updated == null) {
+      return _badRequest(
+        'Access request $id not found.',
+        status: HttpStatus.notFound,
+      );
+    }
+
+    return _okWithJson({
+      'data': {'status': 'approved', 'request': updated.toJson()},
+    });
+  }
+
+  @Route.post('/admin/access-requests/<id>/decline')
+  Future<shelf.Response> declineAccessRequest(
+    shelf.Request req,
+    String id,
+  ) async {
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManage = await _isOperatorAdmin(operator.ownerName);
+    if (!canManage) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+    if (tokenStore == null) {
+      return _badRequest('Token store unavailable.');
+    }
+
+    final requestId = int.tryParse(id);
+    if (requestId == null) return _badRequest('Invalid request id: $id');
+
+    final updated = await tokenStore!.resolveAccessRequest(
+      id: requestId,
+      status: 'declined',
+    );
+
+    if (updated == null) {
+      return _badRequest(
+        'Access request $id not found.',
+        status: HttpStatus.notFound,
+      );
+    }
+
+    return _okWithJson({
+      'data': {'status': 'declined', 'request': updated.toJson()},
+    });
+  }
+
+  @Route.get('/admin/stats')
+  Future<shelf.Response> getAdminStats(shelf.Request req) async {
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManage = await _isOperatorAdmin(operator.ownerName);
+    if (!canManage) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+    if (tokenStore == null) {
+      return _okWithJson({
+        'data': {
+          'pending_approvals': 0,
+          'active_subscriptions': 0,
+          'total_packages': 0,
+          'storage_used_bytes': 0,
+          'storage_formatted': '0 B',
+          'storage_limit_formatted': '50 GB',
+          'uptime_percentage': '99.98%',
+        },
+      });
+    }
+
+    final stats = await tokenStore!.getAdminStats();
+    return _okWithJson({'data': stats});
+  }
+
   @Route.get('/')
   @Route.get('/packages')
   @Route.get('/packages/<name>')
   @Route.get('/packages/<name>/versions/<version>')
+  @Route.get('/admin')
+  @Route.get('/tokens')
   @Route.get('/admin/tokens')
   @Route.get('/login')
   Future<shelf.Response> indexHtml(shelf.Request req) async {

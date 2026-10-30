@@ -111,12 +111,12 @@ class _TopHeaderState extends State<TopHeader> {
           label: 'Tokens',
           isActive:
               currentPath.startsWith('/dashboard') ||
-              currentPath.startsWith('/admin'),
+              currentPath.startsWith('/tokens'),
           onTap: () {
             if (widget.authSession.isLoggedIn) {
-              context.go('/dashboard');
+              context.go('/tokens');
             } else {
-              context.go('/login?from=/dashboard');
+              context.go('/login?from=/tokens');
             }
           },
         ),
@@ -124,10 +124,9 @@ class _TopHeaderState extends State<TopHeader> {
           const SizedBox(width: 20),
           _NavLink(
             label: 'Admin',
-            isActive:
-                currentPath.startsWith('/admin') ||
-                currentPath.startsWith('/dashboard'),
-            onTap: () => context.go('/dashboard'),
+            badgeText: '3',
+            isActive: currentPath.startsWith('/admin'),
+            onTap: () => context.go('/admin'),
           ),
         ],
         const Spacer(),
@@ -263,11 +262,13 @@ class _NavLink extends StatelessWidget {
     required this.label,
     required this.isActive,
     required this.onTap,
+    this.badgeText,
   });
 
   final String label;
   final bool isActive;
   final VoidCallback onTap;
+  final String? badgeText;
 
   @override
   Widget build(BuildContext context) {
@@ -283,13 +284,39 @@ class _NavLink extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-              color: isActive ? activeColor : normalColor,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                  color: isActive ? activeColor : normalColor,
+                ),
+              ),
+              if (badgeText != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AviaryColors.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    badgeText!,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),

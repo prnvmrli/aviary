@@ -12,6 +12,8 @@ List<RouteBase> get $appRoutes => [
   $packageLatestRoute,
   $packageVersionRoute,
   $loginRoute,
+  $adminOperationsRoute,
+  $tokensRoute,
   $dashboardRoute,
   $adminTokensLegacyRoute,
 ];
@@ -180,6 +182,59 @@ mixin $LoginRoute on GoRouteData {
     '/login',
     queryParams: {if (_self.from != null) 'from': _self.from},
   );
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+RouteBase get $adminOperationsRoute => GoRouteData.$route(
+  path: '/admin',
+  hasOverriddenOnExit: false,
+  factory: $AdminOperationsRoute._fromState,
+);
+
+mixin $AdminOperationsRoute on GoRouteData {
+  static AdminOperationsRoute _fromState(GoRouterState state) =>
+      const AdminOperationsRoute();
+
+  @override
+  String get location => GoRouteData.$location('/admin');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+RouteBase get $tokensRoute => GoRouteData.$route(
+  path: '/tokens',
+  hasOverriddenOnExit: false,
+  factory: $TokensRoute._fromState,
+);
+
+mixin $TokensRoute on GoRouteData {
+  static TokensRoute _fromState(GoRouterState state) => const TokensRoute();
+
+  @override
+  String get location => GoRouteData.$location('/tokens');
 
   @override
   void go(BuildContext context) => context.go(location);

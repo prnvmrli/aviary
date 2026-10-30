@@ -83,6 +83,15 @@ abstract class TokenStore {
   });
 
   Future<List<AccessRequestRecord>> listAccessRequests({String? status});
+
+  Future<AccessRequestRecord?> resolveAccessRequest({
+    required int id,
+    required String status,
+    String? tier,
+    DateTime? expiresAt,
+  });
+
+  Future<Map<String, dynamic>> getAdminStats();
 }
 
 class UserRecord {

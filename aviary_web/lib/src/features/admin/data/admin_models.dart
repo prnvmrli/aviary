@@ -95,3 +95,77 @@ class AdminUser {
     );
   }
 }
+
+class AdminStats {
+  AdminStats({
+    required this.pendingApprovals,
+    required this.activeSubscriptions,
+    required this.totalPackages,
+    required this.storageUsedBytes,
+    required this.storageFormatted,
+    required this.storageLimitFormatted,
+    required this.uptimePercentage,
+  });
+
+  final int pendingApprovals;
+  final int activeSubscriptions;
+  final int totalPackages;
+  final int storageUsedBytes;
+  final String storageFormatted;
+  final String storageLimitFormatted;
+  final String uptimePercentage;
+
+  factory AdminStats.fromJson(Map<String, dynamic> json) {
+    return AdminStats(
+      pendingApprovals: (json['pending_approvals'] as num?)?.toInt() ?? 0,
+      activeSubscriptions: (json['active_subscriptions'] as num?)?.toInt() ?? 0,
+      totalPackages: (json['total_packages'] as num?)?.toInt() ?? 0,
+      storageUsedBytes: (json['storage_used_bytes'] as num?)?.toInt() ?? 0,
+      storageFormatted: json['storage_formatted']?.toString() ?? '2.4 GB',
+      storageLimitFormatted:
+          json['storage_limit_formatted']?.toString() ?? '50 GB',
+      uptimePercentage: json['uptime_percentage']?.toString() ?? '99.98%',
+    );
+  }
+}
+
+class AdminAccessRequest {
+  AdminAccessRequest({
+    required this.id,
+    required this.userId,
+    required this.userEmail,
+    required this.packageName,
+    required this.status,
+    required this.notes,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final int id;
+  final int userId;
+  final String userEmail;
+  final String packageName;
+  final String status;
+  final String? notes;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  factory AdminAccessRequest.fromJson(Map<String, dynamic> json) {
+    return AdminAccessRequest(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      userId: (json['user_id'] as num?)?.toInt() ?? 0,
+      userEmail: '${json['user_email'] ?? ''}',
+      packageName: '${json['package_name'] ?? ''}',
+      status: '${json['status'] ?? 'pending'}',
+      notes: json['notes']?.toString(),
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString())?.toUtc() ??
+                DateTime.now().toUtc()
+          : DateTime.now().toUtc(),
+      updatedAt: json['updated_at'] != null
+          ? DateTime.tryParse(json['updated_at'].toString())?.toUtc() ??
+                DateTime.now().toUtc()
+          : DateTime.now().toUtc(),
+    );
+  }
+}

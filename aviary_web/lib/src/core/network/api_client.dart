@@ -36,6 +36,20 @@ class ApiClient {
     return _decodeResponse(response);
   }
 
+  Future<Map<String, dynamic>> patch(
+    String path, {
+    required Map<String, dynamic> body,
+    Map<String, String>? headers,
+  }) async {
+    final uri = _resolveUri(path);
+    final response = await _client.patch(
+      uri,
+      headers: {'content-type': 'application/json', ...?headers},
+      body: json.encode(body),
+    );
+    return _decodeResponse(response);
+  }
+
   Future<Map<String, dynamic>> login({
     required String email,
     required String password,

@@ -68,10 +68,23 @@ Router _$AppRouter(App service) {
     service.requestPackageAccess,
   );
   router.add('GET', r'/admin/access-requests', service.listAccessRequests);
+  router.add(
+    'POST',
+    r'/admin/access-requests/<id>/approve',
+    service.approveAccessRequest,
+  );
+  router.add(
+    'POST',
+    r'/admin/access-requests/<id>/decline',
+    service.declineAccessRequest,
+  );
+  router.add('GET', r'/admin/stats', service.getAdminStats);
   router.add('GET', r'/', service.indexHtml);
   router.add('GET', r'/packages', service.indexHtml);
   router.add('GET', r'/packages/<name>', service.indexHtml);
   router.add('GET', r'/packages/<name>/versions/<version>', service.indexHtml);
+  router.add('GET', r'/admin', service.indexHtml);
+  router.add('GET', r'/tokens', service.indexHtml);
   router.add('GET', r'/admin/tokens', service.indexHtml);
   router.add('GET', r'/login', service.indexHtml);
   router.add('GET', r'/main.dart.js', service.mainDartJs);
