@@ -11,7 +11,8 @@ Future<void> main(List<String> args) async {
     ..addOption(
       'database',
       abbr: 'd',
-      defaultsTo: 'postgresql://localhost:5432/dart_pub?sslmode=disable',
+      defaultsTo:
+          'postgresql://postgres:postgres@localhost:5432/dart_pub?sslmode=disable',
     )
     ..addOption('proxy-origin', abbr: 'o', defaultsTo: '')
     ..addOption('web-root', defaultsTo: '');
