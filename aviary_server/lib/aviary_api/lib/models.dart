@@ -64,6 +64,9 @@ class WebapiDetailView {
   List<String>? dependencies;
   List<String> tags;
   String visibility;
+  bool isSubscribed;
+  String? subscriptionTier;
+  DateTime? subscriptionExpiresAt;
 
   WebapiDetailView(
     this.name,
@@ -79,6 +82,9 @@ class WebapiDetailView {
     this.dependencies,
     this.tags, {
     this.visibility = 'catalog',
+    this.isSubscribed = false,
+    this.subscriptionTier,
+    this.subscriptionExpiresAt,
   });
 
   factory WebapiDetailView.fromJson(Map<String, dynamic> map) =>

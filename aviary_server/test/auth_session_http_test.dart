@@ -442,6 +442,7 @@ class _MemoryMetaStore implements aviary.MetaStore {
     DateTime.now().toUtc(),
     DateTime.now().toUtc(),
     0,
+    visibility: 'dependency',
   );
 
   @override

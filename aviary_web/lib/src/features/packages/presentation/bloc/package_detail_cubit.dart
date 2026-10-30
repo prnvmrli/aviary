@@ -12,9 +12,20 @@ class PackageDetailLoading extends PackageDetailState {
 }
 
 class PackageDetailLoaded extends PackageDetailState {
-  const PackageDetailLoaded(this.data);
+  const PackageDetailLoaded(this.data, {this.accessRequested = false});
 
   final WebapiDetailView data;
+  final bool accessRequested;
+
+  PackageDetailLoaded copyWith({
+    WebapiDetailView? data,
+    bool? accessRequested,
+  }) {
+    return PackageDetailLoaded(
+      data ?? this.data,
+      accessRequested: accessRequested ?? this.accessRequested,
+    );
+  }
 }
 
 class PackageDetailError extends PackageDetailState {
@@ -36,6 +47,24 @@ class PackageDetailCubit extends Cubit<PackageDetailState> {
       emit(PackageDetailLoaded(result));
     } catch (error) {
       emit(PackageDetailError(error.toString()));
+    }
+  }
+
+  Future<bool> requestAccess({
+    required String packageName,
+    String? notes,
+  }) async {
+    final current = state;
+    if (current is! PackageDetailLoaded) return false;
+    try {
+      await _packagesRepository.requestAccess(
+        packageName: packageName,
+        notes: notes,
+      );
+      emit(current.copyWith(accessRequested: true));
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 }

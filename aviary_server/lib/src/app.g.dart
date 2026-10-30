@@ -55,6 +55,19 @@ Router _$AppRouter(App service) {
     r'/webapi/package/<name>/<version>',
     service.getPackageDetail,
   );
+  router.add('GET', r'/admin/subscriptions', service.listSubscriptions);
+  router.add('POST', r'/admin/subscriptions', service.createSubscription);
+  router.add(
+    'DELETE',
+    r'/admin/subscriptions/<package>',
+    service.revokeSubscription,
+  );
+  router.add(
+    'POST',
+    r'/webapi/packages/<name>/request-access',
+    service.requestPackageAccess,
+  );
+  router.add('GET', r'/admin/access-requests', service.listAccessRequests);
   router.add('GET', r'/', service.indexHtml);
   router.add('GET', r'/packages', service.indexHtml);
   router.add('GET', r'/packages/<name>', service.indexHtml);

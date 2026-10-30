@@ -11,10 +11,8 @@ import 'package:aviary_web/src/features/packages/data/packages_repository.dart';
 import 'package:aviary_web/src/features/packages/presentation/pages/package_list_page.dart';
 
 class _MockAuthSession extends AuthSession {
-  _MockAuthSession({
-    this.loggedIn = true,
-    this.role = 'admin',
-  }) : super(ApiClient());
+  _MockAuthSession({this.loggedIn = true, this.role = 'admin'})
+    : super(ApiClient());
 
   final bool loggedIn;
   final String? role;

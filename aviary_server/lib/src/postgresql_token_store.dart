@@ -120,6 +120,46 @@ class PostgreSqlTokenStore implements TokenStore {
       'CREATE INDEX IF NOT EXISTS idx_download_logs_downloaded_at ON download_logs(downloaded_at DESC)',
     );
 
+    await db.query('''
+      CREATE TABLE IF NOT EXISTS customer_subscriptions (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        package_name TEXT NOT NULL,
+        tier TEXT NOT NULL DEFAULT 'enterprise',
+        status TEXT NOT NULL DEFAULT 'active',
+        starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT uq_customer_package UNIQUE(user_id, package_name)
+      )
+    ''');
+
+    await db.query('''
+      CREATE TABLE IF NOT EXISTS access_requests (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        package_name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        notes TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    ''');
+
+    await db.query(
+      'CREATE INDEX IF NOT EXISTS idx_subscriptions_user_id ON customer_subscriptions(user_id)',
+    );
+    await db.query(
+      'CREATE INDEX IF NOT EXISTS idx_subscriptions_lookup ON customer_subscriptions(user_id, package_name, status, expires_at)',
+    );
+    await db.query(
+      'CREATE INDEX IF NOT EXISTS idx_subscriptions_package ON customer_subscriptions(package_name)',
+    );
+    await db.query(
+      'CREATE INDEX IF NOT EXISTS idx_access_requests_pending ON access_requests(status, created_at DESC)',
+    );
+
     await db.query(r'''
       CREATE OR REPLACE FUNCTION revoke_tokens_on_user_disable()
       RETURNS TRIGGER AS $$
@@ -506,12 +546,13 @@ class PostgreSqlTokenStore implements TokenStore {
     required String packageName,
     required String version,
     required String? ipAddress,
+    bool success = true,
   }) async {
     await _ready;
     await _db.query(
       '''
-      INSERT INTO download_logs (user_id, token_id, package_name, package_version, client_ip)
-      VALUES (@user_id, @token_id, @package_name, @package_version, @client_ip)
+      INSERT INTO download_logs (user_id, token_id, package_name, package_version, client_ip, success)
+      VALUES (@user_id, @token_id, @package_name, @package_version, @client_ip, @success)
       ''',
       substitutionValues: {
         'user_id': userId,
@@ -519,6 +560,7 @@ class PostgreSqlTokenStore implements TokenStore {
         'package_name': packageName,
         'package_version': version,
         'client_ip': ipAddress,
+        'success': success,
       },
     );
   }
@@ -742,6 +784,204 @@ class PostgreSqlTokenStore implements TokenStore {
             version: row[5] as String,
             timestamp: _toRequiredIsoString(row[6]),
             ipAddress: row[7] as String?,
+          ),
+        )
+        .toList();
+  }
+
+  DateTime _parseDbDate(dynamic value) {
+    if (value is DateTime) return value.toUtc();
+    return DateTime.parse(value.toString()).toUtc();
+  }
+
+  DateTime? _parseNullableDbDate(dynamic value) {
+    if (value == null) return null;
+    return _parseDbDate(value);
+  }
+
+  @override
+  Future<bool> hasActiveEntitlement({
+    required int userId,
+    required String packageName,
+  }) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      SELECT 1 FROM customer_subscriptions
+      WHERE user_id = @userId
+        AND (package_name = @packageName OR package_name = '*')
+        AND status = 'active'
+        AND (expires_at IS NULL OR expires_at > NOW())
+      LIMIT 1
+      ''',
+      substitutionValues: {'userId': userId, 'packageName': packageName},
+    );
+    return rows.isNotEmpty;
+  }
+
+  @override
+  Future<CustomerSubscription> setSubscription({
+    required int userId,
+    required String packageName,
+    String tier = 'enterprise',
+    String status = 'active',
+    DateTime? expiresAt,
+  }) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      INSERT INTO customer_subscriptions (user_id, package_name, tier, status, expires_at, updated_at)
+      VALUES (@userId, @packageName, @tier, @status, @expiresAt, NOW())
+      ON CONFLICT (user_id, package_name)
+      DO UPDATE SET
+        tier = EXCLUDED.tier,
+        status = EXCLUDED.status,
+        expires_at = EXCLUDED.expires_at,
+        updated_at = NOW()
+      RETURNING id, user_id, package_name, tier, status, starts_at, expires_at, created_at, updated_at
+      ''',
+      substitutionValues: {
+        'userId': userId,
+        'packageName': packageName,
+        'tier': tier,
+        'status': status,
+        'expiresAt': expiresAt?.toUtc(),
+      },
+    );
+    final row = rows.first;
+    return CustomerSubscription(
+      id: (row[0] as num).toInt(),
+      userId: (row[1] as num).toInt(),
+      packageName: row[2] as String,
+      tier: row[3] as String,
+      status: row[4] as String,
+      startsAt: _parseDbDate(row[5]),
+      expiresAt: _parseNullableDbDate(row[6]),
+      createdAt: _parseDbDate(row[7]),
+      updatedAt: _parseDbDate(row[8]),
+    );
+  }
+
+  @override
+  Future<List<CustomerSubscription>> listSubscriptions({
+    int? userId,
+    String? packageName,
+  }) async {
+    await _ready;
+    final where = <String>[];
+    final values = <String, dynamic>{};
+    if (userId != null) {
+      where.add('user_id = @userId');
+      values['userId'] = userId;
+    }
+    if (packageName != null && packageName.isNotEmpty) {
+      where.add('package_name = @packageName');
+      values['packageName'] = packageName;
+    }
+    final whereClause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+
+    final rows = await _db.query('''
+      SELECT id, user_id, package_name, tier, status, starts_at, expires_at, created_at, updated_at
+      FROM customer_subscriptions
+      $whereClause
+      ORDER BY id DESC
+      ''', substitutionValues: values);
+    return rows
+        .map(
+          (row) => CustomerSubscription(
+            id: (row[0] as num).toInt(),
+            userId: (row[1] as num).toInt(),
+            packageName: row[2] as String,
+            tier: row[3] as String,
+            status: row[4] as String,
+            startsAt: _parseDbDate(row[5]),
+            expiresAt: _parseNullableDbDate(row[6]),
+            createdAt: _parseDbDate(row[7]),
+            updatedAt: _parseDbDate(row[8]),
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<bool> revokeSubscription({
+    required int userId,
+    required String packageName,
+  }) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      UPDATE customer_subscriptions
+      SET status = 'cancelled', updated_at = NOW()
+      WHERE user_id = @userId AND package_name = @packageName
+      RETURNING id
+      ''',
+      substitutionValues: {'userId': userId, 'packageName': packageName},
+    );
+    return rows.isNotEmpty;
+  }
+
+  @override
+  Future<AccessRequestRecord> createAccessRequest({
+    required int userId,
+    required String packageName,
+    String? notes,
+  }) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      INSERT INTO access_requests (user_id, package_name, notes, status, created_at, updated_at)
+      VALUES (@userId, @packageName, @notes, 'pending', NOW(), NOW())
+      RETURNING id, user_id, package_name, status, notes, created_at, updated_at
+      ''',
+      substitutionValues: {
+        'userId': userId,
+        'packageName': packageName,
+        'notes': notes,
+      },
+    );
+    final row = rows.first;
+    final user = await _db.query(
+      'SELECT email FROM users WHERE id = @id LIMIT 1',
+      substitutionValues: {'id': userId},
+    );
+    final email = user.isNotEmpty ? user.first[0] as String : 'unknown';
+
+    return AccessRequestRecord(
+      id: (row[0] as num).toInt(),
+      userId: (row[1] as num).toInt(),
+      userEmail: email,
+      packageName: row[2] as String,
+      status: row[3] as String,
+      notes: row[4] as String?,
+      createdAt: _parseDbDate(row[5]),
+      updatedAt: _parseDbDate(row[6]),
+    );
+  }
+
+  @override
+  Future<List<AccessRequestRecord>> listAccessRequests({String? status}) async {
+    await _ready;
+    final hasStatus = status != null && status.isNotEmpty;
+    final whereClause = hasStatus ? 'WHERE ar.status = @status' : '';
+    final rows = await _db.query('''
+      SELECT ar.id, ar.user_id, u.email, ar.package_name, ar.status, ar.notes, ar.created_at, ar.updated_at
+      FROM access_requests ar
+      JOIN users u ON u.id = ar.user_id
+      $whereClause
+      ORDER BY ar.created_at DESC
+      ''', substitutionValues: hasStatus ? {'status': status} : const {});
+    return rows
+        .map(
+          (row) => AccessRequestRecord(
+            id: (row[0] as num).toInt(),
+            userId: (row[1] as num).toInt(),
+            userEmail: row[2] as String,
+            packageName: row[3] as String,
+            status: row[4] as String,
+            notes: row[5] as String?,
+            createdAt: _parseDbDate(row[6]),
+            updatedAt: _parseDbDate(row[7]),
           ),
         )
         .toList();

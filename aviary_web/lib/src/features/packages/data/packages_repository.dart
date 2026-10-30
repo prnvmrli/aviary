@@ -32,4 +32,15 @@ class PackagesRepository {
     final response = await _apiClient.get('/webapi/package/$name/$version');
     return WebapiDetailView.fromJson(response['data'] as Map<String, dynamic>);
   }
+
+  Future<Map<String, dynamic>> requestAccess({
+    required String packageName,
+    String? notes,
+  }) async {
+    final response = await _apiClient.post(
+      '/webapi/packages/$packageName/request-access',
+      body: {if (notes != null && notes.isNotEmpty) 'notes': notes},
+    );
+    return response['data'] as Map<String, dynamic>;
+  }
 }

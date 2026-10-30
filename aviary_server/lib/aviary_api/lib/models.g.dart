@@ -69,21 +69,30 @@ WebapiDetailView _$WebapiDetailViewFromJson(Map<String, dynamic> json) =>
           .toList(),
       (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
       visibility: json['visibility'] as String? ?? 'catalog',
+      isSubscribed: json['isSubscribed'] as bool? ?? false,
+      subscriptionTier: json['subscriptionTier'] as String?,
+      subscriptionExpiresAt: json['subscriptionExpiresAt'] == null
+          ? null
+          : DateTime.parse(json['subscriptionExpiresAt'] as String),
     );
 
-Map<String, dynamic> _$WebapiDetailViewToJson(WebapiDetailView instance) =>
-    <String, dynamic>{
-      'name': instance.name,
-      'version': instance.version,
-      'description': instance.description,
-      'homepage': instance.homepage,
-      'uploaders': instance.uploaders,
-      'createdAt': instance.createdAt.toIso8601String(),
-      'readme': instance.readme,
-      'changelog': instance.changelog,
-      'versions': instance.versions,
-      'authors': instance.authors,
-      'dependencies': instance.dependencies,
-      'tags': instance.tags,
-      'visibility': instance.visibility,
-    };
+Map<String, dynamic> _$WebapiDetailViewToJson(
+  WebapiDetailView instance,
+) => <String, dynamic>{
+  'name': instance.name,
+  'version': instance.version,
+  'description': instance.description,
+  'homepage': instance.homepage,
+  'uploaders': instance.uploaders,
+  'createdAt': instance.createdAt.toIso8601String(),
+  'readme': instance.readme,
+  'changelog': instance.changelog,
+  'versions': instance.versions,
+  'authors': instance.authors,
+  'dependencies': instance.dependencies,
+  'tags': instance.tags,
+  'visibility': instance.visibility,
+  'isSubscribed': instance.isSubscribed,
+  'subscriptionTier': instance.subscriptionTier,
+  'subscriptionExpiresAt': instance.subscriptionExpiresAt?.toIso8601String(),
+};

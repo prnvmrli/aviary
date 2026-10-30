@@ -227,10 +227,49 @@ class App {
               HttpStatus.forbidden,
               'internal package restricted to developers',
             );
+            if (resource.kind == _ProtectedResourceKind.download) {
+              await tokenStore!.logDownload(
+                tokenId: validated.tokenId,
+                userId: validated.userId,
+                packageName: resource.packageName,
+                version: resource.version,
+                ipAddress: _extractClientIp(req),
+                success: false,
+              );
+            }
             return _forbidden(
               'Package is restricted to internal developers.',
               'insufficient_scope',
             );
+          }
+        }
+
+        if (pkg != null && pkg.visibility == 'catalog') {
+          if (resource.kind == _ProtectedResourceKind.download &&
+              !validated.canPublish) {
+            final hasEntitlement = await tokenStore!.hasActiveEntitlement(
+              userId: validated.userId,
+              packageName: resource.packageName,
+            );
+            if (!hasEntitlement) {
+              log(
+                false,
+                HttpStatus.forbidden,
+                'active subscription required for catalog package',
+              );
+              await tokenStore!.logDownload(
+                tokenId: validated.tokenId,
+                userId: validated.userId,
+                packageName: resource.packageName,
+                version: resource.version,
+                ipAddress: _extractClientIp(req),
+                success: false,
+              );
+              return _forbidden(
+                'Active subscription required to access ${resource.packageName}.',
+                'insufficient_scope',
+              );
+            }
           }
         }
 
@@ -417,6 +456,7 @@ class App {
       token: token,
       role: validated.canPublish ? 'developer' : 'customer',
       canPublish: validated.canPublish,
+      userId: validated.userId,
     );
   }
 
@@ -428,6 +468,7 @@ class App {
         token: null,
         role: session.role,
         canPublish: session.role == 'admin' || session.role == 'developer',
+        userId: session.userId,
       );
     }
 
@@ -1404,6 +1445,31 @@ class App {
 
     var depMap = (pubspec['dependencies'] as Map? ?? {}).cast<String, String>();
 
+    bool isSubscribed = false;
+    String? subscriptionTier;
+    DateTime? subscriptionExpiresAt;
+
+    final operator = await _authenticateOperator(req);
+    if (operator != null) {
+      if (operator.role == 'admin' || operator.role == 'developer') {
+        isSubscribed = true;
+        subscriptionTier = 'enterprise';
+      } else if (operator.userId != null && tokenStore != null) {
+        final subs = await tokenStore!.listSubscriptions(
+          userId: operator.userId,
+        );
+        for (final sub in subs) {
+          if ((sub.packageName == '*' || sub.packageName == package.name) &&
+              sub.isActive) {
+            isSubscribed = true;
+            subscriptionTier = sub.tier;
+            subscriptionExpiresAt = sub.expiresAt;
+            break;
+          }
+        }
+      }
+    }
+
     var data = WebapiDetailView(
       package.name,
       packageVersion.version,
@@ -1418,9 +1484,163 @@ class App {
       depMap.keys.toList(),
       getPackageTags(packageVersion.pubspec),
       visibility: package.visibility,
+      isSubscribed: isSubscribed,
+      subscriptionTier: subscriptionTier,
+      subscriptionExpiresAt: subscriptionExpiresAt,
     );
 
     return _okWithJson({'data': data.toJson()});
+  }
+
+  @Route.get('/admin/subscriptions')
+  Future<shelf.Response> listSubscriptions(shelf.Request req) async {
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManage = await _isOperatorAdmin(operator.ownerName);
+    if (!canManage) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+
+    if (tokenStore == null) {
+      return _okWithJson({'data': []});
+    }
+
+    final userIdStr = req.requestedUri.queryParameters['userId'];
+    final userId = userIdStr != null ? int.tryParse(userIdStr) : null;
+    final packageName = req.requestedUri.queryParameters['package'];
+
+    final subscriptions = await tokenStore!.listSubscriptions(
+      userId: userId,
+      packageName: packageName,
+    );
+    return _okWithJson({'data': subscriptions.map((s) => s.toJson()).toList()});
+  }
+
+  @Route.post('/admin/subscriptions')
+  Future<shelf.Response> createSubscription(shelf.Request req) async {
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManage = await _isOperatorAdmin(operator.ownerName);
+    if (!canManage) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+
+    if (tokenStore == null) {
+      return _badRequest('token store not configured');
+    }
+
+    final bodyRaw = await req.readAsString();
+    final body = bodyRaw.trim().isEmpty
+        ? <String, dynamic>{}
+        : (json.decode(bodyRaw) as Map<String, dynamic>);
+
+    final userIdRaw = body['userId'];
+    final userId = userIdRaw is int
+        ? userIdRaw
+        : int.tryParse(userIdRaw?.toString() ?? '');
+    if (userId == null) {
+      return _badRequest('userId is required');
+    }
+
+    final packageName = body['package']?.toString().trim();
+    if (packageName == null || packageName.isEmpty) {
+      return _badRequest('package is required');
+    }
+
+    final tier = body['tier']?.toString().trim() ?? 'enterprise';
+    final status = body['status']?.toString().trim() ?? 'active';
+    final expiresAtStr = body['expiresAt']?.toString();
+    final expiresAt = expiresAtStr != null && expiresAtStr.isNotEmpty
+        ? DateTime.tryParse(expiresAtStr)
+        : null;
+
+    final sub = await tokenStore!.setSubscription(
+      userId: userId,
+      packageName: packageName,
+      tier: tier,
+      status: status,
+      expiresAt: expiresAt,
+    );
+
+    return _okWithJson({'data': sub.toJson()});
+  }
+
+  @Route.delete('/admin/subscriptions/<package>')
+  Future<shelf.Response> revokeSubscription(
+    shelf.Request req,
+    String package,
+  ) async {
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManage = await _isOperatorAdmin(operator.ownerName);
+    if (!canManage) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+
+    if (tokenStore == null) {
+      return _badRequest('token store not configured');
+    }
+
+    final userIdStr = req.requestedUri.queryParameters['userId'];
+    final userId = userIdStr != null ? int.tryParse(userIdStr) : null;
+    if (userId == null) {
+      return _badRequest('userId query parameter is required');
+    }
+
+    final revoked = await tokenStore!.revokeSubscription(
+      userId: userId,
+      packageName: package,
+    );
+
+    return _okWithJson({
+      'data': {'revoked': revoked},
+    });
+  }
+
+  @Route.post('/webapi/packages/<name>/request-access')
+  Future<shelf.Response> requestPackageAccess(
+    shelf.Request req,
+    String name,
+  ) async {
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    if (tokenStore == null) return _badRequest('token store not configured');
+
+    if (operator.userId == null) {
+      return _badRequest('unable to identify user');
+    }
+
+    final bodyRaw = await req.readAsString();
+    final body = bodyRaw.trim().isEmpty
+        ? <String, dynamic>{}
+        : (json.decode(bodyRaw) as Map<String, dynamic>);
+    final notes = body['notes']?.toString();
+
+    final request = await tokenStore!.createAccessRequest(
+      userId: operator.userId!,
+      packageName: name,
+      notes: notes,
+    );
+
+    return _okWithJson({'data': request.toJson()});
+  }
+
+  @Route.get('/admin/access-requests')
+  Future<shelf.Response> listAccessRequests(shelf.Request req) async {
+    final operator = await _authenticateOperator(req);
+    if (operator == null) return _unauthorized();
+    final canManage = await _isOperatorAdmin(operator.ownerName);
+    if (!canManage) {
+      return _badRequest('no permission', status: HttpStatus.forbidden);
+    }
+
+    if (tokenStore == null) {
+      return _okWithJson({'data': []});
+    }
+
+    final status = req.requestedUri.queryParameters['status'];
+    final requests = await tokenStore!.listAccessRequests(status: status);
+    return _okWithJson({'data': requests.map((r) => r.toJson()).toList()});
   }
 
   @Route.get('/')
@@ -1527,11 +1747,13 @@ class _OperatorIdentity {
   final String? token;
   final String? role;
   final bool canPublish;
+  final int? userId;
 
   _OperatorIdentity({
     required this.ownerName,
     required this.token,
     this.role,
     this.canPublish = false,
+    this.userId,
   });
 }

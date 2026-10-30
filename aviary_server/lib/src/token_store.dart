@@ -36,6 +36,7 @@ abstract class TokenStore {
     required String packageName,
     required String version,
     required String? ipAddress,
+    bool success = true,
   });
 
   Future<ApiKeyRecord> createToken({
@@ -51,6 +52,37 @@ abstract class TokenStore {
   Future<bool> revokeToken({required int id, String? ownerName});
 
   Future<List<DownloadRecord>> listDownloads({String? ownerName, int limit});
+
+  Future<bool> hasActiveEntitlement({
+    required int userId,
+    required String packageName,
+  });
+
+  Future<CustomerSubscription> setSubscription({
+    required int userId,
+    required String packageName,
+    String tier = 'enterprise',
+    String status = 'active',
+    DateTime? expiresAt,
+  });
+
+  Future<List<CustomerSubscription>> listSubscriptions({
+    int? userId,
+    String? packageName,
+  });
+
+  Future<bool> revokeSubscription({
+    required int userId,
+    required String packageName,
+  });
+
+  Future<AccessRequestRecord> createAccessRequest({
+    required int userId,
+    required String packageName,
+    String? notes,
+  });
+
+  Future<List<AccessRequestRecord>> listAccessRequests({String? status});
 }
 
 class UserRecord {
@@ -201,5 +233,81 @@ class DownloadRecord {
     'version': version,
     'timestamp': timestamp,
     'ip_address': ipAddress,
+  };
+}
+
+class CustomerSubscription {
+  final int id;
+  final int userId;
+  final String packageName;
+  final String tier;
+  final String status;
+  final DateTime startsAt;
+  final DateTime? expiresAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const CustomerSubscription({
+    required this.id,
+    required this.userId,
+    required this.packageName,
+    required this.tier,
+    required this.status,
+    required this.startsAt,
+    required this.expiresAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  bool get isActive {
+    if (status != 'active') return false;
+    if (expiresAt != null && expiresAt!.isBefore(DateTime.now())) return false;
+    return true;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'user_id': userId,
+    'package_name': packageName,
+    'tier': tier,
+    'status': status,
+    'starts_at': startsAt.toIso8601String(),
+    'expires_at': expiresAt?.toIso8601String(),
+    'created_at': createdAt.toIso8601String(),
+    'updated_at': updatedAt.toIso8601String(),
+    'is_active': isActive,
+  };
+}
+
+class AccessRequestRecord {
+  final int id;
+  final int userId;
+  final String userEmail;
+  final String packageName;
+  final String status;
+  final String? notes;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const AccessRequestRecord({
+    required this.id,
+    required this.userId,
+    required this.userEmail,
+    required this.packageName,
+    required this.status,
+    required this.notes,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'user_id': userId,
+    'user_email': userEmail,
+    'package_name': packageName,
+    'status': status,
+    'notes': notes,
+    'created_at': createdAt.toIso8601String(),
+    'updated_at': updatedAt.toIso8601String(),
   };
 }
