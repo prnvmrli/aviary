@@ -6,6 +6,8 @@ abstract class TokenStore {
 
   Future<UserRecord?> findUserByEmail(String email);
 
+  Future<UserRecord?> findUserById(int userId);
+
   Future<List<UserRecord>> listUsers();
 
   Future<bool> disableUser(int userId);

@@ -264,6 +264,31 @@ class PostgreSqlTokenStore implements TokenStore {
   }
 
   @override
+  Future<UserRecord?> findUserById(int userId) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      SELECT id, email, role::text, is_disabled, disabled_at, created_at, updated_at
+      FROM users
+      WHERE id = @id
+      LIMIT 1
+      ''',
+      substitutionValues: {'id': userId},
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    return UserRecord(
+      id: (row[0] as num).toInt(),
+      email: row[1] as String,
+      role: row[2] as String,
+      isDisabled: row[3] as bool,
+      disabledAt: _toIsoString(row[4]),
+      createdAt: _toRequiredIsoString(row[5]),
+      updatedAt: _toRequiredIsoString(row[6]),
+    );
+  }
+
+  @override
   Future<List<UserRecord>> listUsers() async {
     await _ready;
     final rows = await _db.query('''
@@ -496,7 +521,8 @@ class PostgreSqlTokenStore implements TokenStore {
 
     final rows = await _db.query(
       '''
-      SELECT t.id, t.user_id, u.username, t.token_hash, t.can_download, t.can_publish
+      SELECT t.id, t.user_id, u.username, t.token_hash, t.can_download,
+             (t.can_publish AND u.role IN ('admin', 'developer'))
       FROM tokens t
       INNER JOIN users u ON u.id = t.user_id
       WHERE t.token_prefix = @token_prefix
@@ -579,16 +605,19 @@ class PostgreSqlTokenStore implements TokenStore {
       throw ArgumentError('token must have at least one permission');
     }
 
+    final normalizedOwner = ownerName.trim().toLowerCase();
     final userRows = await _db.query(
       '''
-      INSERT INTO users (username, email, role)
-      VALUES (@owner_name, @email, 'developer')
-      ON CONFLICT (username)
-      DO UPDATE SET username = EXCLUDED.username
-      RETURNING id, username
+      SELECT id, username
+      FROM users
+      WHERE email = @owner OR username = @owner
+      LIMIT 1
       ''',
-      substitutionValues: {'owner_name': ownerName, 'email': ownerName},
+      substitutionValues: {'owner': normalizedOwner},
     );
+    if (userRows.isEmpty) {
+      throw ArgumentError('User not found: $ownerName');
+    }
     final userId = (userRows.first[0] as num).toInt();
     final owner = userRows.first[1] as String;
 

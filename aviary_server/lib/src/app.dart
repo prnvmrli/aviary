@@ -32,6 +32,8 @@ class App {
   static const _packageVersionsPathPattern = r'^/packages/([^/]+)\.json$';
   static const _sessionCookieName = 'aviary_session';
   static const _sessionContextKey = 'aviary.session';
+  static const _loginRateLimitMaxFailures = 5;
+  static const _loginRateLimitWindow = Duration(minutes: 15);
 
   /// meta information store
   final MetaStore metaStore;
@@ -48,6 +50,8 @@ class App {
   final String? webRoot;
   final TokenStore? tokenStore;
   final Duration sessionTtl;
+  // ponytail: single-process memory, resets on restart; move to Postgres if running multiple instances.
+  final Map<String, ({int count, DateTime windowEnds})> _loginFailures = {};
 
   /// validate if the package can be published
   ///
@@ -245,8 +249,7 @@ class App {
         }
 
         if (pkg != null && pkg.visibility == 'catalog') {
-          if (resource.kind == _ProtectedResourceKind.download &&
-              !validated.canPublish) {
+          if (!validated.canPublish) {
             final hasEntitlement = await tokenStore!.hasActiveEntitlement(
               userId: validated.userId,
               packageName: resource.packageName,
@@ -257,14 +260,16 @@ class App {
                 HttpStatus.forbidden,
                 'active subscription required for catalog package',
               );
-              await tokenStore!.logDownload(
-                tokenId: validated.tokenId,
-                userId: validated.userId,
-                packageName: resource.packageName,
-                version: resource.version,
-                ipAddress: _extractClientIp(req),
-                success: false,
-              );
+              if (resource.kind == _ProtectedResourceKind.download) {
+                await tokenStore!.logDownload(
+                  tokenId: validated.tokenId,
+                  userId: validated.userId,
+                  packageName: resource.packageName,
+                  version: resource.version,
+                  ipAddress: _extractClientIp(req),
+                  success: false,
+                );
+              }
               return _forbidden(
                 'Active subscription required to access ${resource.packageName}.',
                 'insufficient_scope',
@@ -483,20 +488,28 @@ class App {
     return _operatorFromBearerToken(req);
   }
 
+  bool _isHttpsRequest(shelf.Request req) =>
+      req.requestedUri.scheme == 'https' ||
+      req.headers['x-forwarded-proto']?.split(',').first.trim().toLowerCase() ==
+          'https';
+
   shelf.Response _withSessionCookie(
-    shelf.Response res, {
+    shelf.Response res,
+    shelf.Request req, {
     required String sessionId,
   }) {
+    final secure = _isHttpsRequest(req) ? '; Secure' : '';
     final cookie =
-        '$_sessionCookieName=$sessionId; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionTtl.inSeconds}';
+        '$_sessionCookieName=$sessionId; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionTtl.inSeconds}$secure';
     return res.change(
       headers: {...res.headers, HttpHeaders.setCookieHeader: cookie},
     );
   }
 
-  shelf.Response _clearSessionCookie(shelf.Response res) {
+  shelf.Response _clearSessionCookie(shelf.Response res, shelf.Request req) {
+    final secure = _isHttpsRequest(req) ? '; Secure' : '';
     final cookie =
-        '$_sessionCookieName=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0';
+        '$_sessionCookieName=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0$secure';
     return res.change(
       headers: {...res.headers, HttpHeaders.setCookieHeader: cookie},
     );
@@ -887,6 +900,49 @@ class App {
     return user?.role == 'admin';
   }
 
+  shelf.Response? _checkLoginRateLimit(String key) {
+    final entry = _loginFailures[key];
+    if (entry == null) return null;
+    final now = DateTime.now().toUtc();
+    if (!now.isBefore(entry.windowEnds)) {
+      _loginFailures.remove(key);
+      return null;
+    }
+    if (entry.count < _loginRateLimitMaxFailures) return null;
+    final retryAfterSeconds =
+        (entry.windowEnds.difference(now).inMilliseconds / 1000).ceil().clamp(
+          1,
+          _loginRateLimitWindow.inSeconds,
+        );
+    return shelf.Response(
+      HttpStatus.tooManyRequests,
+      headers: {
+        HttpHeaders.contentTypeHeader: ContentType.json.mimeType,
+        'Retry-After': '$retryAfterSeconds',
+      },
+      body: json.encode({
+        'error': {'message': 'Too many login attempts. Try again later.'},
+      }),
+    );
+  }
+
+  void _recordLoginFailure(String key) {
+    final now = DateTime.now().toUtc();
+    _loginFailures.removeWhere((_, e) => !now.isBefore(e.windowEnds));
+    final existing = _loginFailures[key];
+    if (existing == null || !now.isBefore(existing.windowEnds)) {
+      _loginFailures[key] = (
+        count: 1,
+        windowEnds: now.add(_loginRateLimitWindow),
+      );
+      return;
+    }
+    _loginFailures[key] = (
+      count: existing.count + 1,
+      windowEnds: existing.windowEnds,
+    );
+  }
+
   @Route.post('/auth/login')
   Future<shelf.Response> login(shelf.Request req) async {
     final bodyRaw = await req.readAsString();
@@ -894,9 +950,19 @@ class App {
         ? <String, dynamic>{}
         : (json.decode(bodyRaw) as Map<String, dynamic>);
 
+    final ip =
+        (req.context['shelf.io.connection_info'] as HttpConnectionInfo?)
+            ?.remoteAddress
+            .address ??
+        'unknown';
+
     final email = body['email']?.toString().trim();
     final password = body['password']?.toString() ?? '';
     if (email != null && email.isNotEmpty && password.isNotEmpty) {
+      final rateLimitKey = '$ip:${email.toLowerCase()}';
+      final rateLimited = _checkLoginRateLimit(rateLimitKey);
+      if (rateLimited != null) return rateLimited;
+
       if (tokenStore == null) {
         return _badRequest(
           'token store not configured',
@@ -908,9 +974,11 @@ class App {
         password: password,
       );
       if (user == null) {
+        _recordLoginFailure(rateLimitKey);
         return _unauthorized('invalid credentials');
       }
 
+      _loginFailures.remove(rateLimitKey);
       final session = await tokenStore!.createSession(user.id, ttl: sessionTtl);
 
       return _withSessionCookie(
@@ -920,12 +988,18 @@ class App {
             'owner_name': user.email,
           },
         }),
+        req,
         sessionId: session.id,
       );
     }
 
+    final tokenRateLimitKey = '$ip:token';
+    final rateLimited = _checkLoginRateLimit(tokenRateLimitKey);
+    if (rateLimited != null) return rateLimited;
+
     final token = body['token']?.toString().trim();
     if (token == null || token.isEmpty) {
+      _recordLoginFailure(tokenRateLimitKey);
       return _unauthorized('invalid credentials');
     }
 
@@ -936,7 +1010,11 @@ class App {
       );
     }
     final validated = await tokenStore!.validateToken(token);
-    if (validated == null) return _unauthorized('invalid credentials');
+    if (validated == null) {
+      _recordLoginFailure(tokenRateLimitKey);
+      return _unauthorized('invalid credentials');
+    }
+    _loginFailures.remove(tokenRateLimitKey);
     final ownerName = validated.ownerName;
     await tokenStore!.markTokenUsed(tokenId: validated.tokenId);
 
@@ -956,6 +1034,7 @@ class App {
           'owner_name': ownerName,
         },
       }),
+      req,
       sessionId: session.id,
     );
   }
@@ -997,7 +1076,7 @@ class App {
     if (session != null && tokenStore != null) {
       await tokenStore!.deleteSession(session.id);
     }
-    return _clearSessionCookie(_successMessage('logged out'));
+    return _clearSessionCookie(_successMessage('logged out'), req);
   }
 
   @Route.post('/admin/tokens')
@@ -1044,6 +1123,19 @@ class App {
     final canPublish = body['can_publish'] == true;
     if (!canDownload && !canPublish) {
       return _badRequest('at least one permission is required');
+    }
+
+    final ownerUser = await tokenStore!.findUserByEmail(owner);
+    if (ownerUser == null) {
+      return _badRequest('user not found', status: HttpStatus.notFound);
+    }
+    if (canPublish &&
+        ownerUser.role != 'admin' &&
+        ownerUser.role != 'developer') {
+      return _badRequest(
+        'Only developers can publish',
+        status: HttpStatus.forbidden,
+      );
     }
 
     String? expiresAt;
@@ -1557,10 +1649,24 @@ class App {
 
     final tier = body['tier']?.toString().trim() ?? 'enterprise';
     final status = body['status']?.toString().trim() ?? 'active';
-    final expiresAtStr = body['expiresAt']?.toString();
-    final expiresAt = expiresAtStr != null && expiresAtStr.isNotEmpty
-        ? DateTime.tryParse(expiresAtStr)
-        : null;
+    if (status != 'active' && status != 'requested') {
+      return _badRequest("status must be 'active' or 'requested'");
+    }
+
+    final expiresAtStr = body['expiresAt']?.toString().trim();
+    DateTime? expiresAt;
+    if (expiresAtStr != null && expiresAtStr.isNotEmpty) {
+      expiresAt = DateTime.tryParse(expiresAtStr);
+      if (expiresAt == null) {
+        return _badRequest('invalid expiresAt (ISO-8601 expected)');
+      }
+    }
+
+    final targetUser = await tokenStore!.findUserById(userId);
+    if (targetUser == null ||
+        (targetUser.role != 'customer' && targetUser.role != 'client')) {
+      return _badRequest('customer not found', status: HttpStatus.notFound);
+    }
 
     final sub = await tokenStore!.setSubscription(
       userId: userId,

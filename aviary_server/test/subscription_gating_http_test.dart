@@ -183,6 +183,73 @@ void main() {
     },
   );
 
+  test(
+    'Customer metadata inspection requires active subscription for catalog package',
+    () async {
+      await metaStore.addVersion(
+        'analytics_engine',
+        makeVersion('analytics_engine', '1.0.0'),
+      );
+      await metaStore.updatePackageVisibility('analytics_engine', 'catalog');
+
+      final customer = await tokenStore.createUser(
+        email: 'acme_meta@example.com',
+        password: 'password123',
+        role: 'customer',
+      );
+      final customerToken = await tokenStore.createToken(
+        ownerName: customer.email,
+        name: 'ci_token',
+        canDownload: true,
+        canPublish: false,
+      );
+
+      // Unsubscribed customer gets 403 with WWW-Authenticate on metadata routes
+      for (final path in [
+        '/api/packages/analytics_engine',
+        '/api/packages/analytics_engine/versions/1.0.0',
+        '/packages/analytics_engine.json',
+      ]) {
+        final deniedRes = await http.get(
+          baseUri.resolve(path),
+          headers: {'Authorization': 'Bearer ${customerToken.token}'},
+        );
+        expect(deniedRes.statusCode, HttpStatus.forbidden, reason: path);
+        expect(
+          deniedRes.headers['www-authenticate'],
+          contains('Active subscription required to access analytics_engine.'),
+          reason: path,
+        );
+      }
+
+      // Metadata denials should not create download_logs entries
+      final logsAfterMetaDenial = await tokenStore.listDownloads(
+        ownerName: customer.email,
+      );
+      expect(logsAfterMetaDenial, isEmpty);
+
+      // Subscribed customer gets 200 on both metadata routes
+      await tokenStore.setSubscription(
+        userId: customer.id,
+        packageName: 'analytics_engine',
+        tier: 'enterprise',
+        status: 'active',
+      );
+
+      for (final path in [
+        '/api/packages/analytics_engine',
+        '/api/packages/analytics_engine/versions/1.0.0',
+        '/packages/analytics_engine.json',
+      ]) {
+        final allowedRes = await http.get(
+          baseUri.resolve(path),
+          headers: {'Authorization': 'Bearer ${customerToken.token}'},
+        );
+        expect(allowedRes.statusCode, HttpStatus.ok, reason: path);
+      }
+    },
+  );
+
   test('Admin subscription management API lifecycle', () async {
     await tokenStore.createUser(
       email: 'admin@aviary.dev',

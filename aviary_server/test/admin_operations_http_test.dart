@@ -254,4 +254,132 @@ void main() {
     );
     expect(res3.statusCode, equals(403));
   });
+
+  test(
+    'POST /admin/subscriptions rejects invalid expiresAt and status without creating rows',
+    () async {
+      final adminUser = await tokenStore.createUser(
+        email: 'admin@aviary.dev',
+        role: 'admin',
+        password: 'password123',
+      );
+      final session = await tokenStore.createSession(adminUser.id);
+      final customer = await tokenStore.createUser(
+        email: 'client@acme.com',
+        role: 'customer',
+        password: 'password123',
+      );
+
+      final badDateRes = await http.post(
+        baseUri.resolve('/admin/subscriptions'),
+        headers: {
+          'authorization': 'Bearer ${session.id}',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode({
+          'userId': customer.id,
+          'package': 'payments_secure_sdk',
+          'expiresAt': 'not-a-date',
+        }),
+      );
+      expect(badDateRes.statusCode, equals(400));
+
+      final badStatusRes = await http.post(
+        baseUri.resolve('/admin/subscriptions'),
+        headers: {
+          'authorization': 'Bearer ${session.id}',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode({
+          'userId': customer.id,
+          'package': 'payments_secure_sdk',
+          'status': 'suspended',
+        }),
+      );
+      expect(badStatusRes.statusCode, equals(400));
+
+      final subs = await tokenStore.listSubscriptions(userId: customer.id);
+      expect(subs, isEmpty);
+    },
+  );
+
+  test(
+    'POST /admin/subscriptions returns 404 for unknown userId or non-customer role',
+    () async {
+      final adminUser = await tokenStore.createUser(
+        email: 'admin@aviary.dev',
+        role: 'admin',
+        password: 'password123',
+      );
+      final session = await tokenStore.createSession(adminUser.id);
+      final developer = await tokenStore.createUser(
+        email: 'dev@aviary.dev',
+        role: 'developer',
+        password: 'password123',
+      );
+
+      final unknownRes = await http.post(
+        baseUri.resolve('/admin/subscriptions'),
+        headers: {
+          'authorization': 'Bearer ${session.id}',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode({'userId': 999999, 'package': 'payments_secure_sdk'}),
+      );
+      expect(unknownRes.statusCode, equals(404));
+      expect(jsonDecode(unknownRes.body), {
+        'error': {'message': 'customer not found'},
+      });
+
+      final devRes = await http.post(
+        baseUri.resolve('/admin/subscriptions'),
+        headers: {
+          'authorization': 'Bearer ${session.id}',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode({
+          'userId': developer.id,
+          'package': 'payments_secure_sdk',
+        }),
+      );
+      expect(devRes.statusCode, equals(404));
+      expect(jsonDecode(devRes.body), {
+        'error': {'message': 'customer not found'},
+      });
+
+      final subs = await tokenStore.listSubscriptions();
+      expect(subs, isEmpty);
+    },
+  );
+
+  test('POST /admin/subscriptions accepts legacy client role user', () async {
+    final adminUser = await tokenStore.createUser(
+      email: 'admin@aviary.dev',
+      role: 'admin',
+      password: 'password123',
+    );
+    final session = await tokenStore.createSession(adminUser.id);
+    final legacyClient = await tokenStore.createUser(
+      email: 'legacy_client@acme.com',
+      role: 'client',
+      password: 'password123',
+    );
+
+    final res = await http.post(
+      baseUri.resolve('/admin/subscriptions'),
+      headers: {
+        'authorization': 'Bearer ${session.id}',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode({
+        'userId': legacyClient.id,
+        'package': 'payments_secure_sdk',
+        'status': 'active',
+      }),
+    );
+    expect(res.statusCode, equals(200));
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    expect(body['data']['user_id'], equals(legacyClient.id));
+    expect(body['data']['package_name'], equals('payments_secure_sdk'));
+  });
 }

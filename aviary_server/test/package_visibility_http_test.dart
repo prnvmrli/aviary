@@ -374,4 +374,43 @@ void main() {
     );
     expect(devPublishRes.statusCode, HttpStatus.ok);
   });
+
+  test(
+    'customer token forced to can_publish=true in DB still gets 403 downloading internal package',
+    () async {
+      await metaStore.addVersion(
+        'pkg_internal_db_guard',
+        makeVersion('pkg_internal_db_guard', '1.0.0'),
+      );
+      await metaStore.updatePackageVisibility(
+        'pkg_internal_db_guard',
+        'internal',
+      );
+
+      final customerUser = await tokenStore.createUser(
+        email: 'db_tamper_cust@acme.corp',
+        password: 'password123',
+        role: 'customer',
+      );
+      final customerToken = await tokenStore.createToken(
+        ownerName: customerUser.email,
+        name: 'cust-tamper-token',
+        canPublish: false,
+        canDownload: true,
+      );
+
+      await db.query(
+        'UPDATE tokens SET can_publish = TRUE WHERE id = @id',
+        substitutionValues: {'id': customerToken.id},
+      );
+
+      final downloadRes = await http.get(
+        baseUri.resolve(
+          '/packages/pkg_internal_db_guard/versions/1.0.0.tar.gz',
+        ),
+        headers: {'authorization': 'Bearer ${customerToken.token}'},
+      );
+      expect(downloadRes.statusCode, HttpStatus.forbidden);
+    },
+  );
 }

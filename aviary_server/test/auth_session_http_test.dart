@@ -96,6 +96,11 @@ void main() {
   });
 
   test('admin API still supports bearer token auth', () async {
+    await tokenStore.createUser(
+      email: 'owner@example.com',
+      password: 'owner-password',
+      role: 'customer',
+    );
     final created = await tokenStore.createToken(
       ownerName: 'owner@example.com',
       name: 'owner-bearer-token',
@@ -108,6 +113,11 @@ void main() {
   });
 
   test('metadata and tarball routes require bearer token', () async {
+    await tokenStore.createUser(
+      email: 'pkg-user@example.com',
+      password: 'pkg-user-password',
+      role: 'customer',
+    );
     final created = await tokenStore.createToken(
       ownerName: 'pkg-user@example.com',
       name: 'pkg-user-token',
@@ -147,6 +157,11 @@ void main() {
   });
 
   test('session cookie cannot access protected metadata endpoints', () async {
+    await tokenStore.createUser(
+      email: 'meta-user@example.com',
+      password: 'meta-user-password',
+      role: 'customer',
+    );
     final created = await tokenStore.createToken(
       ownerName: 'meta-user@example.com',
       name: 'meta-user-token',
