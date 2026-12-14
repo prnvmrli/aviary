@@ -11,11 +11,15 @@ Future<void> main(List<String> args) async {
     ..addOption(
       'database',
       abbr: 'd',
-      defaultsTo:
-          'postgresql://postgres:postgres@localhost:5432/dart_pub?sslmode=disable',
+      help: 'PostgreSQL connection URI (or set AVIARY_DATABASE_URL)',
     )
     ..addOption('proxy-origin', abbr: 'o', defaultsTo: '')
-    ..addOption('web-root', defaultsTo: '');
+    ..addOption('web-root', defaultsTo: '')
+    ..addFlag(
+      'trust-proxy',
+      defaultsTo: false,
+      help: 'Only set behind a reverse proxy you control',
+    );
 
   final results = parser.parse(args);
   if (results.rest.isNotEmpty) {
@@ -24,13 +28,22 @@ Future<void> main(List<String> args) async {
     exit(1);
   }
 
+  final dbArg = (results['database'] as String?)?.trim() ?? '';
+  final dbEnv = Platform.environment['AVIARY_DATABASE_URL']?.trim() ?? '';
+  final databaseUri = dbArg.isNotEmpty ? dbArg : dbEnv;
+  if (databaseUri.isEmpty) {
+    stderr.writeln(
+      'Error: --database or AVIARY_DATABASE_URL is required.\n\n'
+      'Usage:\n${parser.usage}',
+    );
+    exit(64);
+  }
+
   final proxyOrigin = (results['proxy-origin'] as String).trim();
   final webRoot = (results['web-root'] as String).trim();
 
   // One database holds packages, users, tokens and subscriptions.
-  final db = await aviary.openPostgreSqlConnection(
-    results['database'] as String,
-  );
+  final db = await aviary.openPostgreSqlConnection(databaseUri);
 
   final app = aviary.App(
     metaStore: aviary.PostgreSqlMetaStore(db),
@@ -38,6 +51,7 @@ Future<void> main(List<String> args) async {
     tokenStore: aviary.PostgreSqlTokenStore(db),
     proxy_origin: proxyOrigin.isEmpty ? null : Uri.parse(proxyOrigin),
     webRoot: webRoot.isEmpty ? null : path.absolute(webRoot),
+    trustProxy: results['trust-proxy'] as bool,
   );
 
   final server = await app.serve(

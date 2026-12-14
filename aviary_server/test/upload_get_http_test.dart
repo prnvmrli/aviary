@@ -105,6 +105,15 @@ void main() {
     expect(duplicateRes.headers['location'], contains('error='));
     expect(duplicateRes.headers['location'], contains('version%20invalid'));
   });
+
+  test('normal GET responses include security headers', () async {
+    final res = await http.get(baseUri.resolve('/webapi/packages'));
+    expect(res.statusCode, 200);
+    expect(res.headers['x-content-type-options'], 'nosniff');
+    expect(res.headers['x-frame-options'], 'DENY');
+    expect(res.headers['referrer-policy'], 'no-referrer');
+    expect(res.headers['strict-transport-security'], 'max-age=31536000');
+  });
 }
 
 Future<List<int>> _buildFixtureTarGz(

@@ -102,12 +102,36 @@ void main() {
       notes: 'Field sync',
     );
 
-    // 3. Create active subscription
+    // 3. Create active subscription and packages
     await tokenStore.setSubscription(
       userId: customer.id,
       packageName: 'existing_sdk',
       tier: 'enterprise',
       status: 'active',
+    );
+    await metaStore.addVersion(
+      'payments_secure_sdk',
+      aviary.AviaryVersion(
+        '1.0.0',
+        {'name': 'payments_secure_sdk', 'version': '1.0.0'},
+        'pubspec_yaml',
+        'dev@aviary.dev',
+        'readme',
+        'changelog',
+        DateTime.now().toUtc(),
+      ),
+    );
+    await metaStore.addVersion(
+      'cloud_sync',
+      aviary.AviaryVersion(
+        '1.0.0',
+        {'name': 'cloud_sync', 'version': '1.0.0'},
+        'pubspec_yaml',
+        'dev@aviary.dev',
+        'readme',
+        'changelog',
+        DateTime.now().toUtc(),
+      ),
     );
 
     // 4. Request stats as admin
@@ -120,8 +144,11 @@ void main() {
     final data = body['data'] as Map<String, dynamic>;
     expect(data['pending_approvals'], equals(2));
     expect(data['active_subscriptions'], equals(1));
-    expect(data['storage_formatted'], equals('2.4 GB'));
-    expect(data['uptime_percentage'], equals('99.98%'));
+    expect(data['total_packages'], equals(2));
+    expect(data.containsKey('storage_used_bytes'), isFalse);
+    expect(data.containsKey('storage_formatted'), isFalse);
+    expect(data.containsKey('storage_limit_formatted'), isFalse);
+    expect(data.containsKey('uptime_percentage'), isFalse);
   });
 
   test(

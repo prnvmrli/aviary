@@ -34,6 +34,12 @@ class App {
   static const _sessionContextKey = 'aviary.session';
   static const _loginRateLimitMaxFailures = 5;
   static const _loginRateLimitWindow = Duration(minutes: 15);
+  static const _securityHeaders = <String, String>{
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Strict-Transport-Security': 'max-age=31536000',
+  };
 
   /// meta information store
   final MetaStore metaStore;
@@ -50,6 +56,7 @@ class App {
   final String? webRoot;
   final TokenStore? tokenStore;
   final Duration sessionTtl;
+  final bool trustProxy;
   // ponytail: single-process memory, resets on restart; move to Postgres if running multiple instances.
   final Map<String, ({int count, DateTime windowEnds})> _loginFailures = {};
 
@@ -72,6 +79,7 @@ class App {
     this.webRoot,
     this.tokenStore,
     Duration? sessionTtl,
+    this.trustProxy = false,
   }) : sessionTtl = sessionTtl ?? const Duration(days: 30);
 
   static shelf.Response _okWithJson(Map<String, dynamic> data) =>
@@ -165,6 +173,7 @@ class App {
 
   Future<HttpServer> serve([String host = '0.0.0.0', int port = 4000]) async {
     var handler = const shelf.Pipeline()
+        .addMiddleware(_securityHeadersMiddleware())
         .addMiddleware(corsHeaders())
         .addMiddleware(shelf.logRequests())
         .addMiddleware(_sessionValidationMiddleware())
@@ -182,6 +191,19 @@ class App {
         });
     var server = await shelf_io.serve(handler, host, port);
     return server;
+  }
+
+  shelf.Middleware _securityHeadersMiddleware() {
+    return (innerHandler) {
+      return (req) async {
+        final res = await innerHandler(req);
+        final updates = <String, Object>{
+          for (final entry in _securityHeaders.entries)
+            if (!res.headers.containsKey(entry.key)) entry.key: entry.value,
+        };
+        return updates.isEmpty ? res : res.change(headers: updates);
+      };
+    };
   }
 
   shelf.Middleware _downloadAuthMiddleware() {
@@ -531,9 +553,19 @@ class App {
   }
 
   String? _extractClientIp(shelf.Request req) {
-    final forwardedFor = req.headers['x-forwarded-for'];
-    if (forwardedFor != null && forwardedFor.trim().isNotEmpty) {
-      return forwardedFor.split(',').first.trim();
+    if (trustProxy) {
+      final forwardedFor = req.headers['x-forwarded-for'];
+      if (forwardedFor != null && forwardedFor.trim().isNotEmpty) {
+        final hops = forwardedFor
+            .split(',')
+            .map((part) => part.trim())
+            .where((part) => part.isNotEmpty)
+            .toList();
+        if (hops.isNotEmpty) {
+          // shortcut: assumes exactly one trusted proxy hop; take the Nth-from-last if more are chained.
+          return hops.last;
+        }
+      }
     }
 
     final connectionInfo = req.context['shelf.io.connection_info'];
@@ -943,11 +975,7 @@ class App {
         ? <String, dynamic>{}
         : (json.decode(bodyRaw) as Map<String, dynamic>);
 
-    final ip =
-        (req.context['shelf.io.connection_info'] as HttpConnectionInfo?)
-            ?.remoteAddress
-            .address ??
-        'unknown';
+    final ip = _extractClientIp(req) ?? 'unknown';
 
     final email = body['email']?.toString().trim();
     final password = body['password']?.toString() ?? '';
@@ -1499,13 +1527,14 @@ class App {
       return _okWithJson({'error': 'package not exists'});
     }
 
+    final operator = await _authenticateOperator(req);
+    final isAdminOrDeveloper =
+        operator != null &&
+        (operator.role == 'admin' || operator.role == 'developer');
+
     if (package.visibility == 'internal') {
-      final operator = await _authenticateOperator(req);
       final isPrivileged =
-          operator != null &&
-          (operator.canPublish ||
-              operator.role == 'admin' ||
-              operator.role == 'developer');
+          operator != null && (operator.canPublish || isAdminOrDeveloper);
       if (!isPrivileged) {
         return _okWithJson({'error': 'package not exists'});
       }
@@ -1553,9 +1582,8 @@ class App {
     String? subscriptionTier;
     DateTime? subscriptionExpiresAt;
 
-    final operator = await _authenticateOperator(req);
     if (operator != null) {
-      if (operator.role == 'admin' || operator.role == 'developer') {
+      if (isAdminOrDeveloper) {
         isSubscribed = true;
         subscriptionTier = 'enterprise';
       } else if (operator.userId != null && tokenStore != null) {
@@ -1579,7 +1607,7 @@ class App {
       packageVersion.version,
       packageVersion.pubspec['description'] ?? '',
       packageVersion.pubspec['homepage'] ?? '',
-      package.uploaders ?? [],
+      isAdminOrDeveloper ? (package.uploaders ?? []) : [],
       packageVersion.createdAt,
       packageVersion.readme,
       packageVersion.changelog,
@@ -1811,7 +1839,7 @@ class App {
 
     if (updated == null) {
       return _badRequest(
-        'Access request $id not found.',
+        'Access request $id not found or already resolved.',
         status: HttpStatus.notFound,
       );
     }
@@ -1846,7 +1874,7 @@ class App {
 
     if (updated == null) {
       return _badRequest(
-        'Access request $id not found.',
+        'Access request $id not found or already resolved.',
         status: HttpStatus.notFound,
       );
     }
@@ -1870,10 +1898,6 @@ class App {
           'pending_approvals': 0,
           'active_subscriptions': 0,
           'total_packages': 0,
-          'storage_used_bytes': 0,
-          'storage_formatted': '0 B',
-          'storage_limit_formatted': '50 GB',
-          'uptime_percentage': '99.98%',
         },
       });
     }

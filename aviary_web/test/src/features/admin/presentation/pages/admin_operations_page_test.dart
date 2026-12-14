@@ -123,10 +123,6 @@ void main() {
     pendingApprovals: 3,
     activeSubscriptions: 18,
     totalPackages: 24,
-    storageUsedBytes: 2576980377,
-    storageFormatted: '2.4 GB',
-    storageLimitFormatted: '50 GB',
-    uptimePercentage: '99.98%',
   );
 
   final sampleRequests = [
@@ -216,10 +212,7 @@ void main() {
 
       expect(find.text('ACTIVE CLIENT SUBSCRIPTIONS'), findsOneWidget);
       expect(find.text('18'), findsOneWidget);
-
-      expect(find.text('REGISTRY STORAGE'), findsOneWidget);
-      expect(find.text('2.4 GB'), findsOneWidget);
-      expect(find.text('Healthy (99.98% uptime)'), findsOneWidget);
+      expect(find.text('REGISTRY STORAGE'), findsNothing);
 
       // Verify Pending Requests Queue
       expect(find.text('Pending Access Requests'), findsOneWidget);

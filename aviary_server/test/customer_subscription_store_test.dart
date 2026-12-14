@@ -253,4 +253,115 @@ void main() {
       expect(await tokenStore.hasAnyActiveSubscription(customer.id), isTrue);
     },
   );
+
+  test(
+    'createAccessRequest returns existing pending row on duplicate request',
+    () async {
+      final customer = await tokenStore.createUser(
+        email: 'dup_req@example.com',
+        password: 'password123',
+        role: 'customer',
+      );
+
+      final first = await tokenStore.createAccessRequest(
+        userId: customer.id,
+        packageName: 'analytics_engine',
+        notes: 'first request',
+      );
+      final second = await tokenStore.createAccessRequest(
+        userId: customer.id,
+        packageName: 'analytics_engine',
+        notes: 'second request',
+      );
+
+      expect(second.id, first.id);
+      expect(second.status, 'pending');
+      expect(second.notes, 'first request');
+
+      final pending = await tokenStore.listAccessRequests(status: 'pending');
+      expect(pending.length, 1);
+      expect(pending.first.id, first.id);
+    },
+  );
+
+  test(
+    'resolveAccessRequest approve then decline returns null and preserves subscription',
+    () async {
+      final customer = await tokenStore.createUser(
+        email: 'approve_decline@example.com',
+        password: 'password123',
+        role: 'customer',
+      );
+
+      final req = await tokenStore.createAccessRequest(
+        userId: customer.id,
+        packageName: 'analytics_engine',
+      );
+
+      final approved = await tokenStore.resolveAccessRequest(
+        id: req.id,
+        status: 'approved',
+        tier: 'enterprise',
+      );
+      expect(approved, isNotNull);
+      expect(approved!.status, 'approved');
+
+      final secondResolve = await tokenStore.resolveAccessRequest(
+        id: req.id,
+        status: 'declined',
+      );
+      expect(secondResolve, isNull);
+
+      expect(
+        await tokenStore.hasActiveEntitlement(
+          userId: customer.id,
+          packageName: 'analytics_engine',
+        ),
+        isTrue,
+      );
+      final subs = await tokenStore.listSubscriptions(userId: customer.id);
+      expect(subs.length, 1);
+      expect(subs.first.status, 'active');
+    },
+  );
+
+  test(
+    'resolveAccessRequest approve declined request returns null and grants no subscription',
+    () async {
+      final customer = await tokenStore.createUser(
+        email: 'decline_approve@example.com',
+        password: 'password123',
+        role: 'customer',
+      );
+
+      final req = await tokenStore.createAccessRequest(
+        userId: customer.id,
+        packageName: 'analytics_engine',
+      );
+
+      final declined = await tokenStore.resolveAccessRequest(
+        id: req.id,
+        status: 'declined',
+      );
+      expect(declined, isNotNull);
+      expect(declined!.status, 'declined');
+
+      final secondResolve = await tokenStore.resolveAccessRequest(
+        id: req.id,
+        status: 'approved',
+        tier: 'enterprise',
+      );
+      expect(secondResolve, isNull);
+
+      expect(
+        await tokenStore.hasActiveEntitlement(
+          userId: customer.id,
+          packageName: 'analytics_engine',
+        ),
+        isFalse,
+      );
+      final subs = await tokenStore.listSubscriptions(userId: customer.id);
+      expect(subs, isEmpty);
+    },
+  );
 }

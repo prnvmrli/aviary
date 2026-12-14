@@ -449,6 +449,109 @@ void main() {
       expect(revokeRes.statusCode, HttpStatus.ok);
     },
   );
+
+  test(
+    'trustProxy false ignores spoofed X-Forwarded-For and shares rate-limit counter',
+    () async {
+      await tokenStore.createUser(
+        email: 'spoof_ff@example.com',
+        password: 'correct-password',
+        role: 'customer',
+      );
+
+      for (var i = 0; i < 5; i++) {
+        final res = await http.post(
+          baseUri.resolve('/auth/login'),
+          headers: {
+            'content-type': 'application/json',
+            'x-forwarded-for': '203.0.113.${10 + i}',
+          },
+          body: json.encode({
+            'email': 'spoof_ff@example.com',
+            'password': 'wrong-password',
+          }),
+        );
+        expect(res.statusCode, HttpStatus.unauthorized);
+      }
+
+      final blockedRes = await http.post(
+        baseUri.resolve('/auth/login'),
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '203.0.113.99',
+        },
+        body: json.encode({
+          'email': 'spoof_ff@example.com',
+          'password': 'correct-password',
+        }),
+      );
+      expect(blockedRes.statusCode, HttpStatus.tooManyRequests);
+    },
+  );
+
+  test(
+    'trustProxy true isolates rate-limit counters by X-Forwarded-For',
+    () async {
+      await tokenStore.createUser(
+        email: 'trusted_ff@example.com',
+        password: 'correct-password',
+        role: 'customer',
+      );
+
+      final proxyApp = aviary.App(
+        metaStore: _MemoryMetaStore(),
+        packageStore: _MemoryPackageStore(),
+        tokenStore: tokenStore,
+        trustProxy: true,
+      );
+      final proxyServer = await proxyApp.serve('127.0.0.1', 0);
+      final proxyUri = Uri.parse('http://127.0.0.1:${proxyServer.port}');
+      try {
+        for (var i = 0; i < 5; i++) {
+          final res = await http.post(
+            proxyUri.resolve('/auth/login'),
+            headers: {
+              'content-type': 'application/json',
+              'x-forwarded-for': '203.0.113.$i, 198.51.100.1',
+            },
+            body: json.encode({
+              'email': 'trusted_ff@example.com',
+              'password': 'wrong-password',
+            }),
+          );
+          expect(res.statusCode, HttpStatus.unauthorized);
+        }
+
+        final blockedFirstIp = await http.post(
+          proxyUri.resolve('/auth/login'),
+          headers: {
+            'content-type': 'application/json',
+            'x-forwarded-for': '203.0.113.99, 198.51.100.1',
+          },
+          body: json.encode({
+            'email': 'trusted_ff@example.com',
+            'password': 'correct-password',
+          }),
+        );
+        expect(blockedFirstIp.statusCode, HttpStatus.tooManyRequests);
+
+        final allowedSecondIp = await http.post(
+          proxyUri.resolve('/auth/login'),
+          headers: {
+            'content-type': 'application/json',
+            'x-forwarded-for': '203.0.113.0, 198.51.100.2',
+          },
+          body: json.encode({
+            'email': 'trusted_ff@example.com',
+            'password': 'correct-password',
+          }),
+        );
+        expect(allowedSecondIp.statusCode, HttpStatus.ok);
+      } finally {
+        await proxyServer.close(force: true);
+      }
+    },
+  );
 }
 
 class _MemoryMetaStore implements aviary.MetaStore {

@@ -159,6 +159,27 @@ class PostgreSqlTokenStore implements TokenStore {
     await db.query(
       'CREATE INDEX IF NOT EXISTS idx_access_requests_pending ON access_requests(status, created_at DESC)',
     );
+    await db.runTx((ctx) async {
+      await ctx.query('LOCK TABLE access_requests IN SHARE ROW EXCLUSIVE MODE');
+      await ctx.query('''
+        WITH ranked AS (
+          SELECT id,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY user_id, package_name
+                   ORDER BY created_at DESC, id DESC
+                 ) AS rn
+          FROM access_requests
+          WHERE status = 'pending'
+        )
+        UPDATE access_requests ar
+        SET status = 'declined', updated_at = NOW()
+        FROM ranked r
+        WHERE ar.id = r.id AND r.rn > 1
+      ''');
+      await ctx.query(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_access_requests_unique_pending ON access_requests(user_id, package_name) WHERE status = 'pending'",
+      );
+    });
 
     await db.query(r'''
       CREATE OR REPLACE FUNCTION revoke_tokens_on_user_disable()
@@ -874,7 +895,25 @@ class PostgreSqlTokenStore implements TokenStore {
     DateTime? expiresAt,
   }) async {
     await _ready;
-    final rows = await _db.query(
+    return _upsertSubscription(
+      _db,
+      userId: userId,
+      packageName: packageName,
+      tier: tier,
+      status: status,
+      expiresAt: expiresAt,
+    );
+  }
+
+  Future<CustomerSubscription> _upsertSubscription(
+    Session executor, {
+    required int userId,
+    required String packageName,
+    required String tier,
+    required String status,
+    DateTime? expiresAt,
+  }) async {
+    final rows = await executor.query(
       '''
       INSERT INTO customer_subscriptions (user_id, package_name, tier, status, expires_at, updated_at)
       VALUES (@userId, @packageName, @tier, @status, @expiresAt, NOW())
@@ -978,6 +1017,8 @@ class PostgreSqlTokenStore implements TokenStore {
       '''
       INSERT INTO access_requests (user_id, package_name, notes, status, created_at, updated_at)
       VALUES (@userId, @packageName, @notes, 'pending', NOW(), NOW())
+      ON CONFLICT (user_id, package_name) WHERE status = 'pending'
+      DO UPDATE SET updated_at = access_requests.updated_at
       RETURNING id, user_id, package_name, status, notes, created_at, updated_at
       ''',
       substitutionValues: {
@@ -1041,46 +1082,49 @@ class PostgreSqlTokenStore implements TokenStore {
     DateTime? expiresAt,
   }) async {
     await _ready;
-    final rows = await _db.query(
-      '''
-      UPDATE access_requests
-      SET status = @status, updated_at = NOW()
-      WHERE id = @id
-      RETURNING id, user_id, package_name, status, notes, created_at, updated_at
-      ''',
-      substitutionValues: {'id': id, 'status': status},
-    );
-    if (rows.isEmpty) return null;
-    final row = rows.first;
-    final userId = (row[1] as num).toInt();
-    final packageName = row[2] as String;
-
-    if (status == 'approved') {
-      await setSubscription(
-        userId: userId,
-        packageName: packageName,
-        tier: tier ?? 'enterprise',
-        status: 'active',
-        expiresAt: expiresAt,
+    return _db.runTx((ctx) async {
+      final rows = await ctx.query(
+        '''
+        UPDATE access_requests
+        SET status = @status, updated_at = NOW()
+        WHERE id = @id AND status = 'pending'
+        RETURNING id, user_id, package_name, status, notes, created_at, updated_at
+        ''',
+        substitutionValues: {'id': id, 'status': status},
       );
-    }
+      if (rows.isEmpty) return null;
+      final row = rows.first;
+      final userId = (row[1] as num).toInt();
+      final packageName = row[2] as String;
 
-    final user = await _db.query(
-      'SELECT email FROM users WHERE id = @id LIMIT 1',
-      substitutionValues: {'id': userId},
-    );
-    final email = user.isNotEmpty ? user.first[0] as String : 'unknown';
+      if (status == 'approved') {
+        await _upsertSubscription(
+          ctx,
+          userId: userId,
+          packageName: packageName,
+          tier: tier ?? 'enterprise',
+          status: 'active',
+          expiresAt: expiresAt,
+        );
+      }
 
-    return AccessRequestRecord(
-      id: (row[0] as num).toInt(),
-      userId: userId,
-      userEmail: email,
-      packageName: packageName,
-      status: row[3] as String,
-      notes: row[4] as String?,
-      createdAt: _parseDbDate(row[5]),
-      updatedAt: _parseDbDate(row[6]),
-    );
+      final user = await ctx.query(
+        'SELECT email FROM users WHERE id = @id LIMIT 1',
+        substitutionValues: {'id': userId},
+      );
+      final email = user.isNotEmpty ? user.first[0] as String : 'unknown';
+
+      return AccessRequestRecord(
+        id: (row[0] as num).toInt(),
+        userId: userId,
+        userEmail: email,
+        packageName: packageName,
+        status: row[3] as String,
+        notes: row[4] as String?,
+        createdAt: _parseDbDate(row[5]),
+        updatedAt: _parseDbDate(row[6]),
+      );
+    });
   }
 
   @override
@@ -1102,14 +1146,18 @@ class PostgreSqlTokenStore implements TokenStore {
         ? (subRows.first[0] as num).toInt()
         : 0;
 
+    final packageRows = await _db.query(
+      'SELECT COUNT(*) FROM packages',
+      substitutionValues: const {},
+    );
+    final totalPackages = packageRows.isNotEmpty
+        ? (packageRows.first[0] as num).toInt()
+        : 0;
+
     return {
       'pending_approvals': pendingCount,
       'active_subscriptions': activeCount,
-      'total_packages': 24,
-      'storage_used_bytes': 2576980377,
-      'storage_formatted': '2.4 GB',
-      'storage_limit_formatted': '50 GB',
-      'uptime_percentage': '99.98%',
+      'total_packages': totalPackages,
     };
   }
 

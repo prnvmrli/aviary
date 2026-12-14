@@ -140,10 +140,6 @@ class AdminOperationsCubit extends Cubit<AdminOperationsState> {
               ),
               activeSubscriptions: state.stats!.activeSubscriptions + 1,
               totalPackages: state.stats!.totalPackages,
-              storageUsedBytes: state.stats!.storageUsedBytes,
-              storageFormatted: state.stats!.storageFormatted,
-              storageLimitFormatted: state.stats!.storageLimitFormatted,
-              uptimePercentage: state.stats!.uptimePercentage,
             )
           : null;
 
@@ -183,10 +179,6 @@ class AdminOperationsCubit extends Cubit<AdminOperationsState> {
               ),
               activeSubscriptions: state.stats!.activeSubscriptions,
               totalPackages: state.stats!.totalPackages,
-              storageUsedBytes: state.stats!.storageUsedBytes,
-              storageFormatted: state.stats!.storageFormatted,
-              storageLimitFormatted: state.stats!.storageLimitFormatted,
-              uptimePercentage: state.stats!.uptimePercentage,
             )
           : null;
 

@@ -480,9 +480,6 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     final pendingCount =
         state.stats?.pendingApprovals ?? state.pendingRequests.length;
     final activeCount = state.stats?.activeSubscriptions ?? 0;
-    final storageStr = state.stats?.storageFormatted ?? '2.4 GB';
-    final limitStr = state.stats?.storageLimitFormatted ?? '50 GB';
-    final uptimeStr = state.stats?.uptimePercentage ?? '99.98%';
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -519,31 +516,8 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
           isDark: isDark,
         );
 
-        final card3 = _buildMetricCard(
-          title: 'REGISTRY STORAGE',
-          value: storageStr,
-          unit: 'of $limitStr',
-          icon: Icons.dns_rounded,
-          iconColor: AviaryColors.primary,
-          iconBg: isDark
-              ? const Color(0xFF1E1B4B).withValues(alpha: 0.5)
-              : const Color(0xFFEEF2FF),
-          badgeText: 'Healthy ($uptimeStr uptime)',
-          badgeColor: AviaryColors.primary,
-          subText: 'PostgreSQL metadata + AWS S3 artifact vault.',
-          isDark: isDark,
-        );
-
         if (isColumn) {
-          return Column(
-            children: [
-              card1,
-              const SizedBox(height: 16),
-              card2,
-              const SizedBox(height: 16),
-              card3,
-            ],
-          );
+          return Column(children: [card1, const SizedBox(height: 16), card2]);
         }
 
         return Row(
@@ -551,8 +525,6 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
             Expanded(child: card1),
             const SizedBox(width: 16),
             Expanded(child: card2),
-            const SizedBox(width: 16),
-            Expanded(child: card3),
           ],
         );
       },

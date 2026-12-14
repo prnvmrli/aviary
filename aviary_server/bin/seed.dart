@@ -14,6 +14,17 @@ Future<void> main(List<String> args) async {
   final results = parser.parse(args);
   final dbUri = results['database'] as String;
 
+  const allowedHosts = {'localhost', '127.0.0.1', '::1'};
+  final host = Uri.tryParse(dbUri.trim())?.host.toLowerCase() ?? '';
+  if (!allowedHosts.contains(host)) {
+    stderr.writeln(
+      'Error: seed.dart refuses non-local database host '
+      '"${host.isEmpty ? '(empty)' : host}". '
+      'Only localhost, 127.0.0.1, or ::1 are allowed.',
+    );
+    exit(64);
+  }
+
   print('Connecting to database $dbUri...');
   final db = await aviary.openPostgreSqlConnection(dbUri);
 

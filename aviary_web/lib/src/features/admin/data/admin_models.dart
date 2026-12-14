@@ -101,30 +101,17 @@ class AdminStats {
     required this.pendingApprovals,
     required this.activeSubscriptions,
     required this.totalPackages,
-    required this.storageUsedBytes,
-    required this.storageFormatted,
-    required this.storageLimitFormatted,
-    required this.uptimePercentage,
   });
 
   final int pendingApprovals;
   final int activeSubscriptions;
   final int totalPackages;
-  final int storageUsedBytes;
-  final String storageFormatted;
-  final String storageLimitFormatted;
-  final String uptimePercentage;
 
   factory AdminStats.fromJson(Map<String, dynamic> json) {
     return AdminStats(
       pendingApprovals: (json['pending_approvals'] as num?)?.toInt() ?? 0,
       activeSubscriptions: (json['active_subscriptions'] as num?)?.toInt() ?? 0,
       totalPackages: (json['total_packages'] as num?)?.toInt() ?? 0,
-      storageUsedBytes: (json['storage_used_bytes'] as num?)?.toInt() ?? 0,
-      storageFormatted: json['storage_formatted']?.toString() ?? '2.4 GB',
-      storageLimitFormatted:
-          json['storage_limit_formatted']?.toString() ?? '50 GB',
-      uptimePercentage: json['uptime_percentage']?.toString() ?? '99.98%',
     );
   }
 }

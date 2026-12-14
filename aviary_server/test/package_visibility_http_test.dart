@@ -488,4 +488,70 @@ void main() {
       }
     },
   );
+
+  test(
+    'GET /webapi/package/<name>/<version> hides uploaders from anonymous and customers',
+    () async {
+      await metaStore.addVersion(
+        'pkg_detail_uploaders',
+        makeVersion('pkg_detail_uploaders', '1.0.0'),
+      );
+
+      final devUser = await tokenStore.createUser(
+        email: 'dev@aviary.dev',
+        password: 'password123',
+        role: 'developer',
+      );
+      final devToken = await tokenStore.createToken(
+        ownerName: devUser.email,
+        name: 'dev-token',
+        canPublish: true,
+        canDownload: true,
+      );
+
+      final customerUser = await tokenStore.createUser(
+        email: 'cust@acme.corp',
+        password: 'password123',
+        role: 'customer',
+      );
+      final customerToken = await tokenStore.createToken(
+        ownerName: customerUser.email,
+        name: 'cust-token',
+        canPublish: false,
+        canDownload: true,
+      );
+
+      // Anonymous request gets empty uploaders list
+      final anonRes = await http.get(
+        baseUri.resolve('/webapi/package/pkg_detail_uploaders/1.0.0'),
+      );
+      expect(anonRes.statusCode, HttpStatus.ok);
+      final anonData =
+          (json.decode(anonRes.body) as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
+      expect(anonData['uploaders'], isEmpty);
+
+      // Customer request gets empty uploaders list
+      final custRes = await http.get(
+        baseUri.resolve('/webapi/package/pkg_detail_uploaders/1.0.0'),
+        headers: {'authorization': 'Bearer ${customerToken.token}'},
+      );
+      expect(custRes.statusCode, HttpStatus.ok);
+      final custData =
+          (json.decode(custRes.body) as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
+      expect(custData['uploaders'], isEmpty);
+
+      // Developer request gets uploader emails
+      final devRes = await http.get(
+        baseUri.resolve('/webapi/package/pkg_detail_uploaders/1.0.0'),
+        headers: {'authorization': 'Bearer ${devToken.token}'},
+      );
+      expect(devRes.statusCode, HttpStatus.ok);
+      final devData =
+          (json.decode(devRes.body) as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
+      expect(devData['uploaders'], ['dev@aviary.dev']);
+    },
+  );
 }
