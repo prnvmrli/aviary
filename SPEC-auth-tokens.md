@@ -146,7 +146,7 @@ CREATE INDEX IF NOT EXISTS idx_download_logs_package_version ON download_logs(pa
 
 | Endpoint | Method | Auth | Description |
 |---|---|---|---|
-| `POST /admin/tokens` | POST | Developer or Admin | Create a new token (specifying `name`, `can_publish`, `can_download`, `expires_at`) |
+| `POST /admin/tokens` | POST | Authenticated (customers: download-only; can_publish requires Developer or Admin) | Create a new token (specifying `name`, `can_publish`, `can_download`, `expires_at`) |
 | `GET /admin/tokens/me` | GET | Authenticated | List all active tokens owned by current user |
 | `GET /admin/tokens` | GET | Admin | List all tokens in the registry with pagination |
 | `DELETE /admin/tokens/<id>` | DELETE | Owner or Admin | Instantly revoke token |
