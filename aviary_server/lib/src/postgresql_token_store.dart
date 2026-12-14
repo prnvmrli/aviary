@@ -521,8 +521,9 @@ class PostgreSqlTokenStore implements TokenStore {
 
     final rows = await _db.query(
       '''
-      SELECT t.id, t.user_id, u.username, t.token_hash, t.can_download,
-             (t.can_publish AND u.role IN ('admin', 'developer'))
+      SELECT t.id, t.user_id, u.username, t.token_hash,
+             (u.role IN ('admin', 'developer') OR t.can_download),
+             (u.role IN ('admin', 'developer'))
       FROM tokens t
       INNER JOIN users u ON u.id = t.user_id
       WHERE t.token_prefix = @token_prefix
@@ -844,6 +845,22 @@ class PostgreSqlTokenStore implements TokenStore {
       LIMIT 1
       ''',
       substitutionValues: {'userId': userId, 'packageName': packageName},
+    );
+    return rows.isNotEmpty;
+  }
+
+  @override
+  Future<bool> hasAnyActiveSubscription(int userId) async {
+    await _ready;
+    final rows = await _db.query(
+      '''
+      SELECT 1 FROM customer_subscriptions
+      WHERE user_id = @userId
+        AND status = 'active'
+        AND (expires_at IS NULL OR expires_at > NOW())
+      LIMIT 1
+      ''',
+      substitutionValues: {'userId': userId},
     );
     return rows.isNotEmpty;
   }

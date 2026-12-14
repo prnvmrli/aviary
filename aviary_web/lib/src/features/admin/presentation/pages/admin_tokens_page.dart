@@ -36,6 +36,9 @@ class AdminTokensPage extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final role = authSession.userRole ?? 'customer';
     final showAdminSections = role == 'admin';
+    final tokenHelpText = (role == 'admin' || role == 'developer')
+        ? 'Tokens can download and publish packages.'
+        : 'Download-only token. Requires an active subscription.';
     return BlocProvider(
       create: (_) => AdminTokensCubit(adminRepository: adminRepository)..load(),
       child: BlocListener<AdminTokensCubit, AdminTokensState>(
@@ -166,41 +169,20 @@ class AdminTokensPage extends StatelessWidget {
                                     border: OutlineInputBorder(),
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: CheckboxListTile(
-                                        value: state.canDownload,
-                                        onChanged: (value) => cubit
-                                            .setCanDownload(value ?? false),
-                                        dense: true,
-                                        contentPadding: EdgeInsets.zero,
-                                        title: const Text('Download'),
-                                        controlAffinity:
-                                            ListTileControlAffinity.leading,
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: CheckboxListTile(
-                                        value: state.canPublish,
-                                        onChanged: (value) =>
-                                            cubit.setCanPublish(value ?? false),
-                                        dense: true,
-                                        contentPadding: EdgeInsets.zero,
-                                        title: const Text('Publish'),
-                                        controlAffinity:
-                                            ListTileControlAffinity.leading,
-                                      ),
-                                    ),
-                                  ],
-                                ),
                                 const SizedBox(height: 10),
                                 FilledButton(
                                   onPressed: state.loading
                                       ? null
                                       : cubit.createToken,
                                   child: Text(l10n.createTokenCta),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  tokenHelpText,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
                                 ),
                               ],
                             ),

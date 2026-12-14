@@ -11,17 +11,10 @@ class AdminRepository {
     return data.map(AdminToken.fromJson).toList(growable: false);
   }
 
-  Future<String> createToken({
-    required String name,
-    int? expiryDays,
-    bool canDownload = true,
-    bool canPublish = false,
-  }) async {
+  Future<String> createToken({required String name, int? expiryDays}) async {
     final response = await _apiClient.createToken(
       name: name,
       expiryDays: expiryDays,
-      canDownload: canDownload,
-      canPublish: canPublish,
     );
     final data = response['data'] as Map<String, dynamic>;
     return '${data['token'] ?? ''}';

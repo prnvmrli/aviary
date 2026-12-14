@@ -93,95 +93,93 @@ void main() {
     );
   }
 
-  test(
-    'Customer download requires active subscription for catalog package',
-    () async {
-      // 1. Seed packages: analytics_engine (catalog) and base_core (dependency)
-      await metaStore.addVersion(
-        'analytics_engine',
-        makeVersion('analytics_engine', '1.0.0'),
-      );
-      await metaStore.updatePackageVisibility('analytics_engine', 'catalog');
+  test('Customer download requires active subscription for catalog package', () async {
+    // 1. Seed packages: analytics_engine (catalog) and base_core (dependency)
+    await metaStore.addVersion(
+      'analytics_engine',
+      makeVersion('analytics_engine', '1.0.0'),
+    );
+    await metaStore.updatePackageVisibility('analytics_engine', 'catalog');
 
-      await metaStore.addVersion(
-        'base_core',
-        makeVersion('base_core', '1.0.0'),
-      );
-      await metaStore.updatePackageVisibility('base_core', 'dependency');
+    await metaStore.addVersion('base_core', makeVersion('base_core', '1.0.0'));
+    await metaStore.updatePackageVisibility('base_core', 'dependency');
 
-      // 2. Create customer and token
-      final customer = await tokenStore.createUser(
-        email: 'acme_client@example.com',
-        password: 'password123',
-        role: 'customer',
-      );
-      final customerToken = await tokenStore.createToken(
-        ownerName: customer.email,
-        name: 'ci_token',
-        canDownload: true,
-        canPublish: false,
-      );
+    // 2. Create customer with active subscription to a different package, and token
+    final customer = await tokenStore.createUser(
+      email: 'acme_client@example.com',
+      password: 'password123',
+      role: 'customer',
+    );
+    await tokenStore.setSubscription(
+      userId: customer.id,
+      packageName: 'other_pkg',
+    );
+    final customerToken = await tokenStore.createToken(
+      ownerName: customer.email,
+      name: 'ci_token',
+      canDownload: true,
+      canPublish: false,
+    );
 
-      // 3. Customer attempts to download analytics_engine without subscription -> 403 Forbidden
-      final deniedRes = await http.get(
-        baseUri.resolve('/packages/analytics_engine/versions/1.0.0.tar.gz'),
-        headers: {'Authorization': 'Bearer ${customerToken.token}'},
-      );
-      expect(deniedRes.statusCode, HttpStatus.forbidden);
-      expect(
-        deniedRes.headers['www-authenticate'],
-        contains('Active subscription required to access analytics_engine.'),
-      );
+    // 3. Customer attempts to download analytics_engine without subscription -> 403 Forbidden
+    final deniedRes = await http.get(
+      baseUri.resolve('/packages/analytics_engine/versions/1.0.0.tar.gz'),
+      headers: {'Authorization': 'Bearer ${customerToken.token}'},
+    );
+    expect(deniedRes.statusCode, HttpStatus.forbidden);
+    expect(
+      deniedRes.headers['www-authenticate'],
+      contains('Active subscription required to access analytics_engine.'),
+    );
 
-      // Verify denial recorded in download_logs
-      final logsAfterDenial = await tokenStore.listDownloads(
-        ownerName: customer.email,
-      );
-      expect(logsAfterDenial.length, 1);
-      expect(logsAfterDenial.first.packageName, 'analytics_engine');
+    // Verify denial recorded in download_logs
+    final logsAfterDenial = await tokenStore.listDownloads(
+      ownerName: customer.email,
+    );
+    expect(logsAfterDenial.length, 1);
+    expect(logsAfterDenial.first.packageName, 'analytics_engine');
 
-      // 4. Customer CAN download dependency package base_core without subscription
-      final depRes = await http.get(
-        baseUri.resolve('/packages/base_core/versions/1.0.0.tar.gz'),
-        headers: {'Authorization': 'Bearer ${customerToken.token}'},
-      );
-      expect(depRes.statusCode, HttpStatus.ok);
+    // 4. Customer CAN download dependency package base_core without subscription
+    final depRes = await http.get(
+      baseUri.resolve('/packages/base_core/versions/1.0.0.tar.gz'),
+      headers: {'Authorization': 'Bearer ${customerToken.token}'},
+    );
+    expect(depRes.statusCode, HttpStatus.ok);
 
-      // 5. Grant subscription to analytics_engine
-      await tokenStore.setSubscription(
-        userId: customer.id,
-        packageName: 'analytics_engine',
-        tier: 'enterprise',
-        status: 'active',
-      );
+    // 5. Grant subscription to analytics_engine
+    await tokenStore.setSubscription(
+      userId: customer.id,
+      packageName: 'analytics_engine',
+      tier: 'enterprise',
+      status: 'active',
+    );
 
-      // 6. Customer downloads analytics_engine with active subscription -> 200 OK
-      final allowedRes = await http.get(
-        baseUri.resolve('/packages/analytics_engine/versions/1.0.0.tar.gz'),
-        headers: {'Authorization': 'Bearer ${customerToken.token}'},
-      );
-      expect(allowedRes.statusCode, HttpStatus.ok);
+    // 6. Customer downloads analytics_engine with active subscription -> 200 OK
+    final allowedRes = await http.get(
+      baseUri.resolve('/packages/analytics_engine/versions/1.0.0.tar.gz'),
+      headers: {'Authorization': 'Bearer ${customerToken.token}'},
+    );
+    expect(allowedRes.statusCode, HttpStatus.ok);
 
-      // 7. Developer token can download without customer subscription
-      final dev = await tokenStore.createUser(
-        email: 'dev@aviary.dev',
-        password: 'password123',
-        role: 'developer',
-      );
-      final devToken = await tokenStore.createToken(
-        ownerName: dev.email,
-        name: 'dev_token',
-        canDownload: true,
-        canPublish: true,
-      );
+    // 7. Developer token can download without customer subscription
+    final dev = await tokenStore.createUser(
+      email: 'dev@aviary.dev',
+      password: 'password123',
+      role: 'developer',
+    );
+    final devToken = await tokenStore.createToken(
+      ownerName: dev.email,
+      name: 'dev_token',
+      canDownload: true,
+      canPublish: true,
+    );
 
-      final devRes = await http.get(
-        baseUri.resolve('/packages/analytics_engine/versions/1.0.0.tar.gz'),
-        headers: {'Authorization': 'Bearer ${devToken.token}'},
-      );
-      expect(devRes.statusCode, HttpStatus.ok);
-    },
-  );
+    final devRes = await http.get(
+      baseUri.resolve('/packages/analytics_engine/versions/1.0.0.tar.gz'),
+      headers: {'Authorization': 'Bearer ${devToken.token}'},
+    );
+    expect(devRes.statusCode, HttpStatus.ok);
+  });
 
   test(
     'Customer metadata inspection requires active subscription for catalog package',
@@ -196,6 +194,10 @@ void main() {
         email: 'acme_meta@example.com',
         password: 'password123',
         role: 'customer',
+      );
+      await tokenStore.setSubscription(
+        userId: customer.id,
+        packageName: 'other_pkg',
       );
       final customerToken = await tokenStore.createToken(
         ownerName: customer.email,
@@ -415,4 +417,112 @@ void main() {
     expect(listData.first['package_name'], 'analytics_engine');
     expect(listData.first['user_email'], 'lead_dev@startup.io');
   });
+
+  test(
+    'Customer whose only subscription expired gets 403 on dependency package download with existing token',
+    () async {
+      await metaStore.addVersion(
+        'base_core',
+        makeVersion('base_core', '1.0.0'),
+      );
+      await metaStore.updatePackageVisibility('base_core', 'dependency');
+
+      final customer = await tokenStore.createUser(
+        email: 'expired_cust@example.com',
+        password: 'password123',
+        role: 'customer',
+      );
+      await tokenStore.setSubscription(
+        userId: customer.id,
+        packageName: 'analytics_engine',
+        expiresAt: DateTime.now().toUtc().add(const Duration(days: 30)),
+      );
+      final customerToken = await tokenStore.createToken(
+        ownerName: customer.email,
+        name: 'existing_ci_token',
+        canDownload: true,
+        canPublish: false,
+      );
+
+      // Expire the customer's only subscription
+      await tokenStore.setSubscription(
+        userId: customer.id,
+        packageName: 'analytics_engine',
+        expiresAt: DateTime.now().toUtc().subtract(const Duration(minutes: 5)),
+      );
+
+      // Tarball download on dependency package -> 403 + failed download_logs row
+      final depRes = await http.get(
+        baseUri.resolve('/packages/base_core/versions/1.0.0.tar.gz'),
+        headers: {'Authorization': 'Bearer ${customerToken.token}'},
+      );
+      expect(depRes.statusCode, HttpStatus.forbidden);
+      expect(
+        depRes.headers['www-authenticate'],
+        'Bearer realm="pub", error="insufficient_scope", message="No active subscription."',
+      );
+
+      final logsAfterTar = await tokenStore.listDownloads(
+        ownerName: customer.email,
+      );
+      expect(logsAfterTar.length, 1);
+      expect(logsAfterTar.first.packageName, 'base_core');
+
+      // Metadata route on dependency package -> 403 without creating extra download_logs row
+      final metaRes = await http.get(
+        baseUri.resolve('/api/packages/base_core'),
+        headers: {'Authorization': 'Bearer ${customerToken.token}'},
+      );
+      expect(metaRes.statusCode, HttpStatus.forbidden);
+      expect(
+        metaRes.headers['www-authenticate'],
+        'Bearer realm="pub", error="insufficient_scope", message="No active subscription."',
+      );
+
+      final logsAfterMeta = await tokenStore.listDownloads(
+        ownerName: customer.email,
+      );
+      expect(logsAfterMeta.length, 1);
+    },
+  );
+
+  test(
+    'Customer with active subscription to another package can download dependency package',
+    () async {
+      await metaStore.addVersion(
+        'base_core',
+        makeVersion('base_core', '1.0.0'),
+      );
+      await metaStore.updatePackageVisibility('base_core', 'dependency');
+
+      final customer = await tokenStore.createUser(
+        email: 'active_other_cust@example.com',
+        password: 'password123',
+        role: 'customer',
+      );
+      await tokenStore.setSubscription(
+        userId: customer.id,
+        packageName: 'analytics_engine',
+        status: 'active',
+      );
+      final customerToken = await tokenStore.createToken(
+        ownerName: customer.email,
+        name: 'ci_token',
+        canDownload: true,
+        canPublish: false,
+      );
+
+      final depRes = await http.get(
+        baseUri.resolve('/packages/base_core/versions/1.0.0.tar.gz'),
+        headers: {'Authorization': 'Bearer ${customerToken.token}'},
+      );
+      expect(depRes.statusCode, HttpStatus.ok);
+
+      final depMetaRes = await http.get(
+        baseUri.resolve('/api/packages/base_core'),
+        headers: {'Authorization': 'Bearer ${customerToken.token}'},
+      );
+      expect(depMetaRes.statusCode, HttpStatus.ok);
+    },
+  );
 }

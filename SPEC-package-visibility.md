@@ -87,7 +87,7 @@ CREATE INDEX IF NOT EXISTS idx_packages_visibility ON packages(visibility);
 |---|---|---|---|---|
 | **Admin** | View in catalog, Download, Update | View in catalog (`?visibility=all`), Download, Update | View in catalog, Download, Update | Allowed |
 | **Developer** | View in catalog, Download, Publish | View in catalog (`?visibility=all`), Download, Publish | View in catalog, Download, Publish | Allowed |
-| **Customer** | View in catalog, Download (if subscribed) | Download transitively via `dart pub get`, hidden from catalog | Blocked (403 Forbidden) | Blocked (403 Forbidden) |
+| **Customer** | View in catalog, Download (if subscribed) | Download transitively via `dart pub get` only with at least one active subscription (403 if none), hidden from catalog | Blocked (403 Forbidden) | Blocked (403 Forbidden) |
 | **Unauthenticated** | View in catalog (catalog only) | Hidden from catalog | Hidden & Blocked | Blocked (401 Unauthorized) |
 
 ---

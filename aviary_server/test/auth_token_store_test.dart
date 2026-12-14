@@ -185,4 +185,72 @@ void main() {
       expect(await store.findSession(freshSession.id), isNotNull);
     },
   );
+
+  test(
+    'validateToken enforces role permissions regardless of stored token flags',
+    () async {
+      final admin = await store.createUser(
+        email: 'role_admin@aviary.dev',
+        password: 'password123',
+        role: 'admin',
+      );
+      final dev = await store.createUser(
+        email: 'role_dev@aviary.dev',
+        password: 'password123',
+        role: 'developer',
+      );
+      final customer = await store.createUser(
+        email: 'role_customer@acme.corp',
+        password: 'password123',
+        role: 'customer',
+      );
+
+      final adminToken = await store.createToken(
+        ownerName: admin.email,
+        name: 'admin-forced-false',
+        canDownload: true,
+        canPublish: false,
+      );
+      final devToken = await store.createToken(
+        ownerName: dev.email,
+        name: 'dev-forced-false',
+        canDownload: true,
+        canPublish: false,
+      );
+      final customerToken = await store.createToken(
+        ownerName: customer.email,
+        name: 'cust-forced-true',
+        canDownload: true,
+        canPublish: false,
+      );
+
+      await db.query(
+        'UPDATE tokens SET can_download = TRUE, can_publish = FALSE WHERE id = @id',
+        substitutionValues: {'id': adminToken.id},
+      );
+      await db.query(
+        'UPDATE tokens SET can_download = FALSE, can_publish = TRUE WHERE id = @id',
+        substitutionValues: {'id': devToken.id},
+      );
+      await db.query(
+        'UPDATE tokens SET can_publish = TRUE WHERE id = @id',
+        substitutionValues: {'id': customerToken.id},
+      );
+
+      final validatedAdmin = await store.validateToken(adminToken.token);
+      expect(validatedAdmin, isNotNull);
+      expect(validatedAdmin!.canDownload, isTrue);
+      expect(validatedAdmin.canPublish, isTrue);
+
+      final validatedDev = await store.validateToken(devToken.token);
+      expect(validatedDev, isNotNull);
+      expect(validatedDev!.canDownload, isTrue);
+      expect(validatedDev.canPublish, isTrue);
+
+      final validatedCustomer = await store.validateToken(customerToken.token);
+      expect(validatedCustomer, isNotNull);
+      expect(validatedCustomer!.canDownload, isTrue);
+      expect(validatedCustomer.canPublish, isFalse);
+    },
+  );
 }

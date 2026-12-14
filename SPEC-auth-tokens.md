@@ -12,8 +12,8 @@ Implement enterprise-grade identity, token management, and access control for Av
    - Cookie name: `aviary_session` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age=30 days`).
    - Session endpoints: `/auth/login`, `/auth/logout`, `/auth/me`.
 3. **Scoped API Token Engine:**
-   - **Developer Tokens (`can_publish: true`, `can_download: true`):** Used in CI/CD or local CLI for `dart pub publish` and `dart pub get`.
-   - **Team Download Tokens (`can_publish: false`, `can_download: true`):** Distributed to client organizations or contractors to resolve dependencies via `dart pub get`.
+   - **Admin & Developer Tokens (`can_publish: true`, `can_download: true`):** Admin and developer tokens always allow both downloading and publishing regardless of request or stored flags; used in CI/CD or local CLI for `dart pub publish` and `dart pub get`.
+   - **Customer Download Tokens (`can_publish: false`, `can_download: true`):** Distributed to client accounts (`customer` or legacy `client`) to resolve dependencies via `dart pub get`. Customer tokens are strictly download-only, may be created or rotated only while the customer holds at least one active subscription (otherwise HTTP 403 `'No active subscription. Request access to a package first.'`, even when created by an admin), and revoking remains allowed at any time. Customers with no active subscription receive HTTP 403 on every package, including `dependency` packages.
    - Token format: `<prefix>_<secret>` (8-character hex prefix for index lookup, 32-byte secure random payload, SHA-256 hashed at rest).
 4. **Instant Account Disablement & Token Revocation:**
    - When an account is disabled (`is_disabled = true`), all active sessions and API tokens associated with the user must be terminated immediately. No cached authorization bypass.
@@ -146,7 +146,7 @@ CREATE INDEX IF NOT EXISTS idx_download_logs_package_version ON download_logs(pa
 
 | Endpoint | Method | Auth | Description |
 |---|---|---|---|
-| `POST /admin/tokens` | POST | Authenticated (customers: download-only; can_publish requires Developer or Admin) | Create a new token (specifying `name`, `can_publish`, `can_download`, `expires_at`) |
+| `POST /admin/tokens` | POST | Authenticated (admin/developer always get `can_download: true`, `can_publish: true`; customer/client: download-only, 403 on `can_publish: true`, requires at least one active subscription even when created by an admin; revoke stays allowed always) | Create a new token (specifying `name`, `can_publish`, `can_download`, `expires_at`) |
 | `GET /admin/tokens/me` | GET | Authenticated | List all active tokens owned by current user |
 | `GET /admin/tokens` | GET | Admin | List all tokens in the registry with pagination |
 | `DELETE /admin/tokens/<id>` | DELETE | Owner or Admin | Instantly revoke token |

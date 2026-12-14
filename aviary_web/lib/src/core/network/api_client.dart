@@ -69,17 +69,10 @@ class ApiClient {
   Future<Map<String, dynamic>> createToken({
     required String name,
     int? expiryDays,
-    bool canDownload = true,
-    bool canPublish = false,
   }) {
     return post(
       '/admin/tokens',
-      body: {
-        'name': name,
-        if (expiryDays != null) 'expiry_days': expiryDays,
-        'can_download': canDownload,
-        'can_publish': canPublish,
-      },
+      body: {'name': name, if (expiryDays != null) 'expiry_days': expiryDays},
     );
   }
 

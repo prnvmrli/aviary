@@ -37,7 +37,7 @@ void main() {
   setUpAll(() async {
     db = await openTestDb(databaseName: 'dart_pub_test_visibility');
     await db.query(
-      'DROP TABLE IF EXISTS download_logs, sessions, tokens, users, package_stats, packages CASCADE',
+      'DROP TABLE IF EXISTS access_requests, customer_subscriptions, download_logs, sessions, tokens, users, package_stats, packages CASCADE',
     );
 
     metaStore = aviary.PostgreSqlMetaStore(db);
@@ -57,12 +57,14 @@ void main() {
   tearDownAll(() async {
     await server.close(force: true);
     await db.query(
-      'DROP TABLE IF EXISTS download_logs, sessions, tokens, users, package_stats, packages CASCADE',
+      'DROP TABLE IF EXISTS access_requests, customer_subscriptions, download_logs, sessions, tokens, users, package_stats, packages CASCADE',
     );
     await db.close();
   });
 
   setUp(() async {
+    await db.query('DELETE FROM access_requests');
+    await db.query('DELETE FROM customer_subscriptions');
     await db.query('DELETE FROM download_logs');
     await db.query('DELETE FROM sessions');
     await db.query('DELETE FROM tokens');
@@ -287,6 +289,10 @@ void main() {
       password: 'password123',
       role: 'customer',
     );
+    await tokenStore.setSubscription(
+      userId: customerUser.id,
+      packageName: 'other_pkg',
+    );
     final customerToken = await tokenStore.createToken(
       ownerName: customerUser.email,
       name: 'cust-token',
@@ -349,6 +355,10 @@ void main() {
       password: 'password123',
       role: 'customer',
     );
+    await tokenStore.setSubscription(
+      userId: customerUser.id,
+      packageName: 'other_pkg',
+    );
     final customerToken = await tokenStore.createToken(
       ownerName: customerUser.email,
       name: 'cust-token',
@@ -392,6 +402,10 @@ void main() {
         password: 'password123',
         role: 'customer',
       );
+      await tokenStore.setSubscription(
+        userId: customerUser.id,
+        packageName: 'other_pkg',
+      );
       final customerToken = await tokenStore.createToken(
         ownerName: customerUser.email,
         name: 'cust-tamper-token',
@@ -411,6 +425,67 @@ void main() {
         headers: {'authorization': 'Bearer ${customerToken.token}'},
       );
       expect(downloadRes.statusCode, HttpStatus.forbidden);
+    },
+  );
+
+  test(
+    'staff token row forced to can_publish=false in DB can still download internal package',
+    () async {
+      await metaStore.addVersion(
+        'pkg_internal_staff_guard',
+        makeVersion('pkg_internal_staff_guard', '1.0.0'),
+      );
+      await metaStore.updatePackageVisibility(
+        'pkg_internal_staff_guard',
+        'internal',
+      );
+
+      final devUser = await tokenStore.createUser(
+        email: 'staff_dev@aviary.dev',
+        password: 'password123',
+        role: 'developer',
+      );
+      final adminUser = await tokenStore.createUser(
+        email: 'staff_admin@aviary.dev',
+        password: 'password123',
+        role: 'admin',
+      );
+
+      final devToken = await tokenStore.createToken(
+        ownerName: devUser.email,
+        name: 'dev-forced-false',
+        canPublish: false,
+        canDownload: true,
+      );
+      final adminToken = await tokenStore.createToken(
+        ownerName: adminUser.email,
+        name: 'admin-forced-false',
+        canPublish: false,
+        canDownload: true,
+      );
+
+      await db.query(
+        'UPDATE tokens SET can_publish = FALSE WHERE id = ANY(@ids)',
+        substitutionValues: {
+          'ids': [devToken.id, adminToken.id],
+        },
+      );
+
+      for (final tok in [devToken.token, adminToken.token]) {
+        final downloadRes = await http.get(
+          baseUri.resolve(
+            '/packages/pkg_internal_staff_guard/versions/1.0.0.tar.gz',
+          ),
+          headers: {'authorization': 'Bearer $tok'},
+        );
+        expect(downloadRes.statusCode, HttpStatus.ok);
+
+        final metaRes = await http.get(
+          baseUri.resolve('/api/packages/pkg_internal_staff_guard'),
+          headers: {'authorization': 'Bearer $tok'},
+        );
+        expect(metaRes.statusCode, HttpStatus.ok);
+      }
     },
   );
 }

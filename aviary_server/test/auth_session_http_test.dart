@@ -18,7 +18,7 @@ void main() {
   setUpAll(() async {
     db = await openTestDb(databaseName: 'dart_pub_test_auth');
     await db.query(
-      'DROP TABLE IF EXISTS download_logs, sessions, tokens, users CASCADE',
+      'DROP TABLE IF EXISTS access_requests, customer_subscriptions, download_logs, sessions, tokens, users CASCADE',
     );
     tokenStore = aviary.PostgreSqlTokenStore(db);
     await tokenStore.ready;
@@ -35,7 +35,7 @@ void main() {
   tearDownAll(() async {
     await server.close(force: true);
     await db.query(
-      'DROP TABLE IF EXISTS download_logs, sessions, tokens, users CASCADE',
+      'DROP TABLE IF EXISTS access_requests, customer_subscriptions, download_logs, sessions, tokens, users CASCADE',
     );
     await db.close();
   });
@@ -113,10 +113,14 @@ void main() {
   });
 
   test('metadata and tarball routes require bearer token', () async {
-    await tokenStore.createUser(
+    final pkgUser = await tokenStore.createUser(
       email: 'pkg-user@example.com',
       password: 'pkg-user-password',
       role: 'customer',
+    );
+    await tokenStore.setSubscription(
+      userId: pkgUser.id,
+      packageName: 'other_pkg',
     );
     final created = await tokenStore.createToken(
       ownerName: 'pkg-user@example.com',

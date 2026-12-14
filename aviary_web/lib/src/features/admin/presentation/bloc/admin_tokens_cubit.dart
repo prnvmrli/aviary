@@ -11,8 +11,6 @@ class AdminTokensState {
     this.notice,
     this.tokenName = '',
     this.expiryDays = '',
-    this.canDownload = true,
-    this.canPublish = false,
     this.createdToken,
     this.revokeTokenId = '',
     this.tokens = const [],
@@ -26,8 +24,6 @@ class AdminTokensState {
   final AdminNotice? notice;
   final String tokenName;
   final String expiryDays;
-  final bool canDownload;
-  final bool canPublish;
   final String? createdToken;
   final String revokeTokenId;
   final List<AdminToken> tokens;
@@ -42,8 +38,6 @@ class AdminTokensState {
     bool clearFeedback = false,
     String? tokenName,
     String? expiryDays,
-    bool? canDownload,
-    bool? canPublish,
     String? createdToken,
     bool clearCreatedToken = false,
     String? revokeTokenId,
@@ -58,8 +52,6 @@ class AdminTokensState {
       notice: clearFeedback ? null : (notice ?? this.notice),
       tokenName: tokenName ?? this.tokenName,
       expiryDays: expiryDays ?? this.expiryDays,
-      canDownload: canDownload ?? this.canDownload,
-      canPublish: canPublish ?? this.canPublish,
       createdToken: clearCreatedToken
           ? null
           : (createdToken ?? this.createdToken),
@@ -88,14 +80,6 @@ class AdminTokensCubit extends Cubit<AdminTokensState> {
 
   void setExpiryDays(String value) {
     emit(state.copyWith(expiryDays: value, clearFeedback: true));
-  }
-
-  void setCanDownload(bool value) {
-    emit(state.copyWith(canDownload: value, clearFeedback: true));
-  }
-
-  void setCanPublish(bool value) {
-    emit(state.copyWith(canPublish: value, clearFeedback: true));
   }
 
   void setRevokeTokenId(String value) {
@@ -131,10 +115,6 @@ class AdminTokensCubit extends Cubit<AdminTokensState> {
       emit(state.copyWith(errorMessage: 'Token name is required'));
       return;
     }
-    if (!state.canDownload && !state.canPublish) {
-      emit(state.copyWith(errorMessage: 'Select at least one permission'));
-      return;
-    }
 
     final daysRaw = state.expiryDays.trim();
     int? expiryDays;
@@ -151,8 +131,6 @@ class AdminTokensCubit extends Cubit<AdminTokensState> {
       final token = await _adminRepository.createToken(
         name: name,
         expiryDays: expiryDays,
-        canDownload: state.canDownload,
-        canPublish: state.canPublish,
       );
       emit(
         state.copyWith(
@@ -160,8 +138,6 @@ class AdminTokensCubit extends Cubit<AdminTokensState> {
           notice: const AdminNotice.tokenCreated(),
           tokenName: '',
           expiryDays: '',
-          canDownload: true,
-          canPublish: false,
           createdToken: token,
         ),
       );

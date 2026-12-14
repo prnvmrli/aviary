@@ -8,12 +8,13 @@ Implement enterprise customer subscription gating, real-time `dart pub` download
    - Support wildcards (`package_name == '*'`) for enterprise all-access licenses, as well as specific package entitlements (e.g. `'analytics_engine'`).
    - Track active subscription lifecycles, expiration dates (`expires_at`), and statuses (`active`, `expired`, `suspended`, `cancelled`).
 2. **Real-Time `dart pub` Download Authorization:**
-   - Enforce real-time subscription verification in `_downloadAuthMiddleware` for `catalog` packages.
-   - Developer and Admin tokens have universal access to all packages.
-   - Customer tokens requesting downloads or inspecting metadata for `catalog` packages must hold an active, non-expired entitlement.
-   - Non-entitled or expired customer tokens are rejected with HTTP 403 Forbidden and standard RFC 6750 challenge header:
+   - Enforce real-time subscription verification in `_downloadAuthMiddleware` across all package requests.
+   - Admin and Developer tokens always have universal download and publish access across all packages.
+   - Customer (`customer` or legacy `client`) tokens are download-only and may be created (or rotated via create new + revoke old) only while the customer has at least one active subscription; revoking stays allowed always.
+   - A customer with no active subscription receives HTTP 403 Forbidden (`WWW-Authenticate: Bearer realm="pub", error="insufficient_scope", message="No active subscription."`) on every package, including `dependency` packages.
+   - Customer tokens with at least one active subscription requesting downloads or inspecting metadata for `catalog` packages must hold an active, non-expired entitlement for that package (or `*`), or are rejected with HTTP 403 Forbidden and standard RFC 6750 challenge header:
      `WWW-Authenticate: Bearer realm="pub", error="insufficient_scope", message="Active subscription required to access <package>."`.
-   - `dependency` packages remain resolvable transitively by all authorized customers to prevent build breaking during `dart pub get`.
+   - `dependency` packages remain resolvable transitively only by customers holding at least one active subscription to prevent build breaking during `dart pub get`.
 3. **Download Audit Logging:**
    - Every download attempt (allowed or denied) is recorded in `download_logs` with `user_id`, `token_id`, `package_name`, `package_version`, `client_ip`, `user_agent`, and `success` flag.
 4. **Subscription Management & Access Request APIs:**

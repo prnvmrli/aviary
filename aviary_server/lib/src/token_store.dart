@@ -60,6 +60,8 @@ abstract class TokenStore {
     required String packageName,
   });
 
+  Future<bool> hasAnyActiveSubscription(int userId);
+
   Future<CustomerSubscription> setSubscription({
     required int userId,
     required String packageName,

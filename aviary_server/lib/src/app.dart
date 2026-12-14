@@ -223,27 +223,35 @@ class App {
           );
         }
 
+        Future<shelf.Response> denyAccess(String reason, String message) async {
+          log(false, HttpStatus.forbidden, reason);
+          if (resource.kind == _ProtectedResourceKind.download) {
+            await tokenStore!.logDownload(
+              tokenId: validated.tokenId,
+              userId: validated.userId,
+              packageName: resource.packageName,
+              version: resource.version,
+              ipAddress: _extractClientIp(req),
+              success: false,
+            );
+          }
+          return _forbidden(message, 'insufficient_scope');
+        }
+
+        if (!validated.canPublish &&
+            !(await tokenStore!.hasAnyActiveSubscription(validated.userId))) {
+          return denyAccess(
+            'active subscription required',
+            'No active subscription.',
+          );
+        }
+
         final pkg = await metaStore.queryPackage(resource.packageName);
         if (pkg != null && pkg.visibility == 'internal') {
           if (!validated.canPublish) {
-            log(
-              false,
-              HttpStatus.forbidden,
+            return denyAccess(
               'internal package restricted to developers',
-            );
-            if (resource.kind == _ProtectedResourceKind.download) {
-              await tokenStore!.logDownload(
-                tokenId: validated.tokenId,
-                userId: validated.userId,
-                packageName: resource.packageName,
-                version: resource.version,
-                ipAddress: _extractClientIp(req),
-                success: false,
-              );
-            }
-            return _forbidden(
               'Package is restricted to internal developers.',
-              'insufficient_scope',
             );
           }
         }
@@ -255,24 +263,9 @@ class App {
               packageName: resource.packageName,
             );
             if (!hasEntitlement) {
-              log(
-                false,
-                HttpStatus.forbidden,
+              return denyAccess(
                 'active subscription required for catalog package',
-              );
-              if (resource.kind == _ProtectedResourceKind.download) {
-                await tokenStore!.logDownload(
-                  tokenId: validated.tokenId,
-                  userId: validated.userId,
-                  packageName: resource.packageName,
-                  version: resource.version,
-                  ipAddress: _extractClientIp(req),
-                  success: false,
-                );
-              }
-              return _forbidden(
                 'Active subscription required to access ${resource.packageName}.',
-                'insufficient_scope',
               );
             }
           }
@@ -1119,23 +1112,34 @@ class App {
       }
     }
 
-    final canDownload = body['can_download'] != false;
-    final canPublish = body['can_publish'] == true;
-    if (!canDownload && !canPublish) {
-      return _badRequest('at least one permission is required');
-    }
+    final requestedCanPublish = body['can_publish'] == true;
 
     final ownerUser = await tokenStore!.findUserByEmail(owner);
     if (ownerUser == null) {
       return _badRequest('user not found', status: HttpStatus.notFound);
     }
-    if (canPublish &&
-        ownerUser.role != 'admin' &&
-        ownerUser.role != 'developer') {
-      return _badRequest(
-        'Only developers can publish',
-        status: HttpStatus.forbidden,
-      );
+
+    final isStaff = ownerUser.role == 'admin' || ownerUser.role == 'developer';
+    late final bool canDownload;
+    late final bool canPublish;
+    if (isStaff) {
+      canDownload = true;
+      canPublish = true;
+    } else {
+      if (requestedCanPublish) {
+        return _badRequest(
+          'Only developers can publish',
+          status: HttpStatus.forbidden,
+        );
+      }
+      if (!(await tokenStore!.hasAnyActiveSubscription(ownerUser.id))) {
+        return _badRequest(
+          'No active subscription. Request access to a package first.',
+          status: HttpStatus.forbidden,
+        );
+      }
+      canDownload = true;
+      canPublish = false;
     }
 
     String? expiresAt;

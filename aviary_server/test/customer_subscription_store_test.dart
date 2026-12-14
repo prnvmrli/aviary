@@ -213,4 +213,44 @@ void main() {
     expect(pendingList.length, 1);
     expect(pendingList.first.id, req.id);
   });
+
+  test(
+    'hasAnyActiveSubscription reflects active, expired, cancelled, and wildcard subscriptions',
+    () async {
+      final customer = await tokenStore.createUser(
+        email: 'any_sub@example.com',
+        password: 'password123',
+        role: 'customer',
+      );
+
+      expect(await tokenStore.hasAnyActiveSubscription(customer.id), isFalse);
+
+      // Expired subscription does not count
+      await tokenStore.setSubscription(
+        userId: customer.id,
+        packageName: 'expired_sdk',
+        expiresAt: DateTime.now().toUtc().subtract(const Duration(minutes: 5)),
+      );
+      expect(await tokenStore.hasAnyActiveSubscription(customer.id), isFalse);
+
+      // Active subscription counts
+      await tokenStore.setSubscription(
+        userId: customer.id,
+        packageName: 'active_sdk',
+        expiresAt: DateTime.now().toUtc().add(const Duration(days: 1)),
+      );
+      expect(await tokenStore.hasAnyActiveSubscription(customer.id), isTrue);
+
+      // Revoking makes it false again
+      await tokenStore.revokeSubscription(
+        userId: customer.id,
+        packageName: 'active_sdk',
+      );
+      expect(await tokenStore.hasAnyActiveSubscription(customer.id), isFalse);
+
+      // Wildcard active subscription with null expiresAt counts
+      await tokenStore.setSubscription(userId: customer.id, packageName: '*');
+      expect(await tokenStore.hasAnyActiveSubscription(customer.id), isTrue);
+    },
+  );
 }
