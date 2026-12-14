@@ -1,9 +1,9 @@
 # AWS-specific local infra for unpub_aws tests/examples.
 services:
   mock_s3:
-    image: adobe/s3mock
+    image: adobe/s3mock:5.2.3
     environment:
-      initialBuckets: 'dart-pub-test'
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: 'dart-pub-test'
     ports:
       - "9090:9090"
       - "9191:9191"
