@@ -15,6 +15,7 @@ import '../../../../shared/widgets/panel.dart';
 import '../../../../shared/widgets/register_row.dart';
 import '../../data/packages_repository.dart';
 import '../bloc/package_detail_cubit.dart';
+import '../../../../shared/format/relative_time.dart';
 
 class PackageDetailPage extends StatefulWidget {
   const PackageDetailPage({
@@ -336,7 +337,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
               ),
             ),
             Text(
-              l10n.publishedRelative(_formatDate(package.createdAt)),
+              l10n.publishedRelative(relativeTime(l10n, package.createdAt)),
               style: TextStyle(
                 fontFamily: kUiFontFamily,
                 fontSize: 15,
@@ -642,7 +643,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                     ),
                     const SizedBox(width: 16),
                     Text(
-                      _formatDate(v.createdAt),
+                      relativeTime(context.l10n, v.createdAt),
                       style: TextStyle(
                         fontFamily: kUiFontFamily,
                         fontSize: 13,
@@ -700,20 +701,6 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
       default:
         return l10n.tierCatalog;
     }
-  }
-
-  String _formatDate(DateTime date) {
-    final diff = DateTime.now().difference(date);
-    if (diff.inDays > 30) {
-      return '${(diff.inDays / 30).floor()}mo ago';
-    } else if (diff.inDays > 0) {
-      return '${diff.inDays}d ago';
-    } else if (diff.inHours > 0) {
-      return '${diff.inHours}h ago';
-    } else if (diff.inMinutes > 0) {
-      return '${diff.inMinutes}m ago';
-    }
-    return 'just now';
   }
 }
 

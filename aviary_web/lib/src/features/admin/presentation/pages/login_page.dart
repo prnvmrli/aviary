@@ -194,15 +194,12 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   String _errorMessage(LoginErrorType type) {
-    switch (type) {
-      case LoginErrorType.emptyCredentials:
-        return 'Enter both email and password.';
-      case LoginErrorType.invalidCredentials:
-        return 'Invalid email or password.';
-      case LoginErrorType.emptyToken:
-        return 'Enter a token.';
-      case LoginErrorType.invalidToken:
-        return 'Invalid token.';
-    }
+    final l10n = context.l10n;
+    return switch (type) {
+      LoginErrorType.emptyCredentials => l10n.loginErrorEmptyCredentials,
+      LoginErrorType.invalidCredentials => l10n.loginErrorInvalidCredentials,
+      LoginErrorType.emptyToken => l10n.loginErrorEmptyToken,
+      LoginErrorType.invalidToken => l10n.loginErrorInvalidToken,
+    };
   }
 }

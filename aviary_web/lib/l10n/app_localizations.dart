@@ -963,6 +963,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Aviary private registry'**
   String get footerName;
+
+  /// No description provided for @timeJustNow.
+  ///
+  /// In en, this message translates to:
+  /// **'just now'**
+  String get timeJustNow;
+
+  /// No description provided for @timeYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'yesterday'**
+  String get timeYesterday;
+
+  /// No description provided for @timeMinutesAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 minute ago} other{{count} minutes ago}}'**
+  String timeMinutesAgo(int count);
+
+  /// No description provided for @timeHoursAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 hour ago} other{{count} hours ago}}'**
+  String timeHoursAgo(int count);
+
+  /// No description provided for @timeDaysAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day ago} other{{count} days ago}}'**
+  String timeDaysAgo(int count);
+
+  /// No description provided for @timeWeeksAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 week ago} other{{count} weeks ago}}'**
+  String timeWeeksAgo(int count);
+
+  /// No description provided for @timeMonthsAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 month ago} other{{count} months ago}}'**
+  String timeMonthsAgo(int count);
+
+  /// No description provided for @timeYearsAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 year ago} other{{count} years ago}}'**
+  String timeYearsAgo(int count);
+
+  /// No description provided for @loginErrorEmptyCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both email and password.'**
+  String get loginErrorEmptyCredentials;
+
+  /// No description provided for @loginErrorInvalidCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid email or password.'**
+  String get loginErrorInvalidCredentials;
+
+  /// No description provided for @loginErrorEmptyToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a token.'**
+  String get loginErrorEmptyToken;
+
+  /// No description provided for @loginErrorInvalidToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid token.'**
+  String get loginErrorInvalidToken;
 }
 
 class _AppLocalizationsDelegate

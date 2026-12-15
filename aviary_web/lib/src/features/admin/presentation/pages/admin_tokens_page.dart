@@ -16,6 +16,7 @@ import '../../../../shared/widgets/register_row.dart';
 import '../../data/admin_models.dart';
 import '../../data/admin_repository.dart';
 import '../bloc/admin_tokens_cubit.dart';
+import '../../../../shared/format/relative_time.dart';
 
 class AdminTokensPage extends StatefulWidget {
   const AdminTokensPage({
@@ -597,19 +598,7 @@ class _AdminTokensPageState extends State<AdminTokensPage> {
     if (raw == null || raw.trim().isEmpty) return l10n.never;
     final dt = DateTime.tryParse(raw)?.toUtc();
     if (dt == null) return raw;
-    final diff = DateTime.now().toUtc().difference(dt);
-    if (diff.inMinutes < 1) return 'just now';
-    if (diff.inHours < 1) {
-      final m = diff.inMinutes;
-      return m == 1 ? '1 minute ago' : '$m minutes ago';
-    }
-    if (diff.inDays < 1) {
-      final h = diff.inHours;
-      return h == 1 ? '1 hour ago' : '$h hours ago';
-    }
-    if (diff.inDays == 1) return 'yesterday';
-    if (diff.inDays < 30) return '${diff.inDays} days ago';
-    return _formatDate(dt);
+    return relativeTime(l10n, dt);
   }
 
   String _formatExpiry(AppLocalizations l10n, String? raw) {

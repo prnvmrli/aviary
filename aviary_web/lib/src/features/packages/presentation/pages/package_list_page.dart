@@ -12,6 +12,7 @@ import '../../../../shared/widgets/aviary_button.dart';
 import '../../../../shared/widgets/register_row.dart';
 import '../../data/packages_repository.dart';
 import '../bloc/package_list_cubit.dart';
+import '../../../../shared/format/relative_time.dart';
 
 class PackageListPage extends StatefulWidget {
   const PackageListPage({
@@ -518,7 +519,7 @@ class _PackageListPageState extends State<PackageListPage> {
             SizedBox(
               width: 110,
               child: Text(
-                _formatDate(package.updatedAt),
+                relativeTime(context.l10n, package.updatedAt),
                 style: TextStyle(
                   fontFamily: kUiFontFamily,
                   fontSize: 15,
@@ -544,7 +545,7 @@ class _PackageListPageState extends State<PackageListPage> {
             SizedBox(
               width: 110,
               child: Text(
-                _formatDate(package.updatedAt),
+                relativeTime(context.l10n, package.updatedAt),
                 style: TextStyle(
                   fontFamily: kUiFontFamily,
                   fontSize: 15,
@@ -608,7 +609,7 @@ class _PackageListPageState extends State<PackageListPage> {
               ),
               if (_isCustomer) ...[
                 Text(
-                  _formatDate(package.updatedAt),
+                  relativeTime(context.l10n, package.updatedAt),
                   style: TextStyle(
                     fontFamily: kUiFontFamily,
                     fontSize: 15,
@@ -626,7 +627,7 @@ class _PackageListPageState extends State<PackageListPage> {
                   ),
                 ),
                 Text(
-                  _formatDate(package.updatedAt),
+                  relativeTime(context.l10n, package.updatedAt),
                   style: TextStyle(
                     fontFamily: kUiFontFamily,
                     fontSize: 15,
@@ -819,20 +820,6 @@ class _PackageListPageState extends State<PackageListPage> {
             ),
       ],
     );
-  }
-
-  String _formatDate(DateTime date) {
-    final diff = DateTime.now().difference(date);
-    if (diff.inDays > 30) {
-      return '${(diff.inDays / 30).floor()}mo ago';
-    } else if (diff.inDays > 0) {
-      return '${diff.inDays}d ago';
-    } else if (diff.inHours > 0) {
-      return '${diff.inHours}h ago';
-    } else if (diff.inMinutes > 0) {
-      return '${diff.inMinutes}m ago';
-    }
-    return 'just now';
   }
 }
 

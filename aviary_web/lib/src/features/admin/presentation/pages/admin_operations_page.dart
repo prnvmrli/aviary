@@ -15,6 +15,7 @@ import '../../../packages/data/packages_repository.dart';
 import '../../data/admin_models.dart';
 import '../../data/admin_repository.dart';
 import '../bloc/admin_operations_cubit.dart';
+import '../../../../shared/format/relative_time.dart';
 
 class AdminOperationsPage extends StatefulWidget {
   const AdminOperationsPage({
@@ -405,7 +406,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
         ),
         const SizedBox(height: 2),
         Text(
-          _formatTimeAgo(request.createdAt),
+          relativeTime(context.l10n, request.createdAt),
           style: TextStyle(
             fontFamily: kUiFontFamily,
             fontSize: 13,
@@ -732,23 +733,6 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
         ],
       ),
     );
-  }
-
-  String _formatTimeAgo(DateTime dt) {
-    final diff = DateTime.now().toUtc().difference(dt.toUtc());
-    if (diff.inMinutes < 1) return 'just now';
-    if (diff.inHours < 1) {
-      final m = diff.inMinutes;
-      return m == 1 ? '1 minute ago' : '$m minutes ago';
-    }
-    if (diff.inDays < 1) {
-      final h = diff.inHours;
-      return h == 1 ? '1 hour ago' : '$h hours ago';
-    }
-    if (diff.inDays == 1) return 'yesterday';
-    if (diff.inDays < 30) return '${diff.inDays} days ago';
-    final months = diff.inDays ~/ 30;
-    return months == 1 ? '1 month ago' : '$months months ago';
   }
 }
 
