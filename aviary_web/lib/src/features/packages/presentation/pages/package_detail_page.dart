@@ -35,7 +35,13 @@ class PackageDetailPage extends StatefulWidget {
 }
 
 class _PackageDetailPageState extends State<PackageDetailPage> {
-  static const _hostedUrl = 'https://pub.aviary.dev';
+  String get _hostedUrl {
+    final base = Uri.base;
+    if (base.scheme == 'http' || base.scheme == 'https') {
+      return base.origin;
+    }
+    return 'http://localhost:8080';
+  }
 
   int _selectedTab = 0; // 0: Readme, 1: Versions, 2: Changelog
 
@@ -53,6 +59,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
     WebapiDetailView package,
   ) {
     final p = context.palette;
+    final l10n = context.l10n;
     final notesController = TextEditingController();
     showDialog<void>(
       context: context,
@@ -63,7 +70,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
           side: BorderSide(color: p.rule),
         ),
         title: Text(
-          '${context.l10n.requestAccess}: ${package.name}',
+          '${l10n.requestAccess}: ${package.name}',
           style: TextStyle(
             fontFamily: kUiFontFamily,
             fontSize: 18,
@@ -76,7 +83,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Submit an access entitlement request to your workspace administrator.',
+              l10n.requestAccessSubtitle,
               style: TextStyle(
                 fontFamily: kUiFontFamily,
                 fontSize: 15,
@@ -88,21 +95,21 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
             TextField(
               controller: notesController,
               maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Notes (optional)',
-                hintText: 'e.g., Required for client migration',
+              decoration: InputDecoration(
+                labelText: l10n.notesOptionalLabel,
+                hintText: l10n.notesOptionalHint,
               ),
             ),
           ],
         ),
         actions: [
           AviaryButton(
-            label: 'Cancel',
+            label: l10n.cancel,
             variant: AviaryButtonVariant.text,
             onPressed: () => Navigator.of(dialogCtx).pop(),
           ),
           AviaryButton(
-            label: 'Submit request',
+            label: l10n.submitRequest,
             onPressed: () async {
               Navigator.of(dialogCtx).pop();
               final notes = notesController.text.trim();
@@ -117,8 +124,8 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                   SnackBar(
                     content: Text(
                       success
-                          ? 'Access request submitted for ${package.name}'
-                          : 'Failed to submit access request',
+                          ? l10n.requestSubmitted(package.name)
+                          : l10n.requestSubmitFailed,
                     ),
                   ),
                 );
@@ -160,7 +167,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Failed to load package',
+                        l10n.packageLoadFailed,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 6),
@@ -329,7 +336,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
               ),
             ),
             Text(
-              'Published ${_formatDate(package.createdAt)}',
+              l10n.publishedRelative(_formatDate(package.createdAt)),
               style: TextStyle(
                 fontFamily: kUiFontFamily,
                 fontSize: 15,
@@ -375,7 +382,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
     final copyCommand = 'dart pub add ${package.name} --hosted-url $_hostedUrl';
     final uploader = package.uploaders.isNotEmpty
         ? package.uploaders.first
-        : 'Platform team';
+        : l10n.platformTeam;
 
     return Panel(
       padding: const EdgeInsets.all(20),
@@ -469,7 +476,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            'First time on this machine? Add your token once with dart pub token add $_hostedUrl',
+            l10n.firstTimeTokenHint(_hostedUrl),
             style: TextStyle(
               fontFamily: kUiFontFamily,
               fontSize: 13,
@@ -599,7 +606,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
     return Text(
       readme != null && readme.isNotEmpty
           ? readme
-          : 'No readme provided for ${package.name}.',
+          : context.l10n.noReadme(package.name),
       style: TextStyle(
         fontFamily: kUiFontFamily,
         fontSize: 15,
@@ -672,7 +679,7 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
     return Text(
       changelog != null && changelog.isNotEmpty
           ? changelog
-          : 'No changelog provided for ${package.name}.',
+          : context.l10n.noChangelog(package.name),
       style: TextStyle(
         fontFamily: kUiFontFamily,
         fontSize: 15,

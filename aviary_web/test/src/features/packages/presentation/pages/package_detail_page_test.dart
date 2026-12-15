@@ -151,11 +151,14 @@ void main() {
       expect(find.byType(Panel), findsOneWidget);
       expect(find.byType(CommandBlock), findsOneWidget);
       expect(find.text('Install'), findsOneWidget);
+      final commandBlock = tester.widget<CommandBlock>(
+        find.byType(CommandBlock),
+      );
+      expect(commandBlock.command, isNot(contains('aviary.dev')));
+      expect(commandBlock.copyText, isNot(contains('aviary.dev')));
       expect(
-        find.text(
-          'dart pub add analytics_engine \\\n  --hosted-url https://pub.aviary.dev',
-        ),
-        findsOneWidget,
+        commandBlock.command,
+        'dart pub add analytics_engine \\\n  --hosted-url http://localhost:8080',
       );
       expect(find.text('Copy command'), findsOneWidget);
       expect(find.text('Active'), findsOneWidget);
@@ -272,7 +275,7 @@ void main() {
 
       expect(
         find.text(
-          'dart pub add analytics_engine \\\n  --hosted-url \\\n  https://pub.aviary.dev',
+          'dart pub add analytics_engine \\\n  --hosted-url \\\n  http://localhost:8080',
         ),
         findsOneWidget,
       );
