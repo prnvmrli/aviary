@@ -171,7 +171,22 @@ void main() {
     final byName = {for (final p in packages) p['name']: p['access']};
     expect(byName['pkg_req'], 'requested');
     expect(byName['pkg_dec'], 'none');
-    expect(data['counts'], {'all': 2, 'active': 0, 'requestable': 2});
+    expect(data['counts'], {'all': 2, 'active': 0, 'requestable': 1});
+
+    final reqRes = await http.get(
+      baseUri.replace(
+        path: '/webapi/packages',
+        queryParameters: {'access': 'requestable'},
+      ),
+      headers: {'authorization': 'Bearer ${customer.token}'},
+    );
+    expect(reqRes.statusCode, 200);
+    final reqData =
+        (jsonDecode(reqRes.body) as Map)['data'] as Map<String, dynamic>;
+    final reqNames = (reqData['packages'] as List)
+        .map((p) => (p as Map)['name'])
+        .toList();
+    expect(reqNames, ['pkg_dec']);
   });
 
   test(

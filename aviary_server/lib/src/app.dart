@@ -1483,6 +1483,8 @@ class App {
     }
 
     if (isCustomer && tokenStore != null) {
+      // shortcut: visible catalog loads per customer request; counts and pages
+      // truncate past 10000 packages.
       final allCatalog = await metaStore.queryPackages(
         size: 10000,
         page: 0,
@@ -1502,7 +1504,7 @@ class App {
         final status = statuses[pkg.name] ?? 'none';
         if (status == 'active') {
           activeCount++;
-        } else {
+        } else if (status == 'none') {
           requestableCount++;
         }
       }
@@ -1518,7 +1520,7 @@ class App {
               final status = statuses[pkg.name] ?? 'none';
               return accessFilter == 'active'
                   ? status == 'active'
-                  : status != 'active';
+                  : status == 'none';
             }).toList();
 
       final start = (page * size).clamp(0, filteredPackages.length);
