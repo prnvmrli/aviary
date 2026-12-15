@@ -48,6 +48,7 @@ class _MockPackagesRepository extends PackagesRepository {
   String? lastAccess;
   String? lastSort;
   String? lastRequestedPackage;
+  bool failRequestAccess = false;
   int callCount = 0;
 
   @override
@@ -81,6 +82,9 @@ class _MockPackagesRepository extends PackagesRepository {
     String? notes,
   }) async {
     lastRequestedPackage = packageName;
+    if (failRequestAccess) {
+      throw Exception('network error');
+    }
     return {'status': 'pending'};
   }
 }
@@ -401,6 +405,50 @@ void main() {
       expect(repo.lastAccess, 'active');
       expect(find.text('nxt_chart'), findsOneWidget);
       expect(find.text('ledger_kit'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'PackageListPage shows snackbar and keeps Request access when requestAccess throws',
+    (tester) async {
+      final authSession = _MockAuthSession(loggedIn: true, role: 'customer');
+      final repo = _MockPackagesRepository(
+        ListApi(1, [
+          ListApiPackage(
+            'ledger_kit',
+            'Double-entry ledger primitives.',
+            const [],
+            '0.9.1',
+            DateTime.parse('2026-10-24T12:00:00Z'),
+            access: 'none',
+          ),
+        ], counts: ListAccessCounts(all: 1, active: 0, requestable: 1)),
+      )..failRequestAccess = true;
+
+      tester.view.physicalSize = const Size(1440, 1100);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        _wrap(
+          PackageListPage(
+            authSession: authSession,
+            packagesRepository: repo,
+            page: 0,
+            searchQuery: null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Request access'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Failed to submit access request'), findsOneWidget);
+      expect(find.text('Request access'), findsOneWidget);
+      expect(find.text('Requested'), findsNothing);
     },
   );
 }

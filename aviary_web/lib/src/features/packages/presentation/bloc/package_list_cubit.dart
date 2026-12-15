@@ -88,6 +88,7 @@ class PackageListCubit extends Cubit<PackageListState> {
                     ? counts.requestable - 1
                     : counts.requestable,
               );
+        if (isClosed) return true;
         emit(
           PackageListLoaded(
             ListApi(data.count, updatedPackages, counts: updatedCounts),

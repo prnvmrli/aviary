@@ -663,24 +663,22 @@ class _PackageListPageState extends State<PackageListPage> {
       );
     }
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: () => context.read<PackageListCubit>().requestAccess(
+    return AviaryButton(
+      label: l10n.requestAccess,
+      variant: AviaryButtonVariant.text,
+      foregroundColor: p.kingfisher,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      onPressed: () async {
+        final messenger = ScaffoldMessenger.of(context);
+        final ok = await context.read<PackageListCubit>().requestAccess(
           packageName: package.name,
-        ),
-        child: Text(
-          l10n.requestAccess,
-          style: TextStyle(
-            fontFamily: kUiFontFamily,
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
-            color: p.kingfisher,
-            decoration: TextDecoration.underline,
-            decorationColor: p.kingfisher,
-          ),
-        ),
-      ),
+        );
+        if (!ok) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(l10n.requestSubmitFailed)),
+          );
+        }
+      },
     );
   }
 
