@@ -53,8 +53,36 @@ class _PackageListPageState extends State<PackageListPage> {
     context.go('/packages?q=${Uri.encodeQueryComponent(query)}');
   }
 
-  void _loadPackages(BuildContext context) {
-    context.read<PackageListCubit>().load(
+  // One cubit for the page's life: tab, sort and page changes reload it in
+  // place, so the header and the current rows stay on screen.
+  late final PackageListCubit _cubit = PackageListCubit(
+    widget.packagesRepository,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant PackageListPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.page != widget.page ||
+        oldWidget.size != widget.size ||
+        oldWidget.searchQuery != widget.searchQuery) {
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _cubit.close();
+    super.dispose();
+  }
+
+  void _load() {
+    _cubit.load(
       size: widget.size,
       page: widget.page,
       searchQuery: widget.searchQuery,
@@ -68,26 +96,13 @@ class _PackageListPageState extends State<PackageListPage> {
   Widget build(BuildContext context) {
     final p = context.palette;
 
-    return BlocProvider(
-      key: ValueKey(
-        'list-${widget.page}-${widget.searchQuery ?? ''}-$_selectedVisibility-$_selectedAccess-$_selectedSort',
-      ),
-      create: (ctx) => PackageListCubit(widget.packagesRepository)
-        ..load(
-          size: widget.size,
-          page: widget.page,
-          searchQuery: widget.searchQuery,
-          visibility: _selectedVisibility == 'all' ? null : _selectedVisibility,
-          access: _isCustomer && _selectedAccess != 'all'
-              ? _selectedAccess
-              : null,
-          sort: _selectedSort,
-        ),
-      child: AppScaffold(
-        authSession: widget.authSession,
-        searchQuery: widget.searchQuery,
-        onSearch: (value) => _search(context, value),
-        body: Builder(
+    return AppScaffold(
+      authSession: widget.authSession,
+      searchQuery: widget.searchQuery,
+      onSearch: (value) => _search(context, value),
+      body: BlocProvider.value(
+        value: _cubit,
+        child: Builder(
           builder: (context) {
             return BlocBuilder<PackageListCubit, PackageListState>(
               builder: (context, state) {
@@ -117,7 +132,7 @@ class _PackageListPageState extends State<PackageListPage> {
                           AviaryButton(
                             label: context.l10n.tryAgain,
                             icon: const Icon(Icons.refresh_rounded, size: 16),
-                            onPressed: () => _loadPackages(context),
+                            onPressed: _load,
                           ),
                         ],
                       ),
@@ -125,11 +140,15 @@ class _PackageListPageState extends State<PackageListPage> {
                   );
                 }
 
-                if (state is! PackageListLoaded) {
+                final ListApi? data = switch (state) {
+                  PackageListLoaded(:final data) => data,
+                  PackageListLoading(:final previous) => previous,
+                  PackageListError() => null,
+                };
+                if (data == null) {
                   return const Center(child: CircularProgressIndicator());
                 }
-
-                final data = state.data;
+                final refreshing = state is PackageListLoading;
                 final pageCount = (data.count / widget.size).ceil();
                 final isCompact =
                     MediaQuery.sizeOf(context).width < kCompactWidth;
@@ -148,7 +167,19 @@ class _PackageListPageState extends State<PackageListPage> {
                           _buildPageHeader(context, isCompact),
                           const SizedBox(height: 24),
                           _buildFilterRow(context, data, isCompact),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
+                          // A 2px line while a tab, sort or page reload runs;
+                          // the old rows stay until the new ones arrive.
+                          SizedBox(
+                            height: 2,
+                            child: refreshing
+                                ? LinearProgressIndicator(
+                                    minHeight: 2,
+                                    color: p.ink,
+                                    backgroundColor: Colors.transparent,
+                                  )
+                                : null,
+                          ),
                           if (data.packages.isEmpty)
                             _buildEmptyState(context)
                           else
@@ -323,6 +354,7 @@ class _PackageListPageState extends State<PackageListPage> {
           onChanged: (value) {
             if (value != null && value != _selectedSort) {
               setState(() => _selectedSort = value);
+              _load();
             }
           },
         ),
@@ -350,12 +382,14 @@ class _PackageListPageState extends State<PackageListPage> {
   void _selectVisibility(String key) {
     if (_selectedVisibility != key) {
       setState(() => _selectedVisibility = key);
+      _load();
     }
   }
 
   void _selectAccess(String key) {
     if (_selectedAccess != key) {
       setState(() => _selectedAccess = key);
+      _load();
     }
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aviary_api/models.dart';
 import 'package:aviary_web/l10n/app_localizations.dart';
 import 'package:aviary_web/src/core/auth/auth_session.dart';
@@ -10,6 +12,7 @@ import 'package:aviary_web/src/features/packages/data/packages_repository.dart';
 import 'package:aviary_web/src/features/packages/presentation/pages/package_list_page.dart';
 import 'package:aviary_web/src/shared/widgets/fade_slide_in.dart';
 import 'package:aviary_web/src/shared/widgets/register_row.dart';
+import 'package:aviary_web/src/shared/widgets/top_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,6 +54,9 @@ class _MockPackagesRepository extends PackagesRepository {
   bool failRequestAccess = false;
   int callCount = 0;
 
+  /// When non-empty, each fetch waits for the next completer before answering.
+  final List<Completer<void>> holds = [];
+
   @override
   Future<ListApi> fetchPackages({
     int size = 15,
@@ -61,6 +67,7 @@ class _MockPackagesRepository extends PackagesRepository {
     String? sort,
   }) async {
     callCount++;
+    if (holds.isNotEmpty) await holds.removeAt(0).future;
     lastVisibility = visibility;
     lastAccess = access;
     lastSort = sort;
@@ -451,4 +458,102 @@ void main() {
       expect(find.text('Requested'), findsNothing);
     },
   );
+
+  group('customer tab switch', () {
+    List<ListApiPackage> customerPackages() => [
+      ListApiPackage(
+        'nxt_chart',
+        'Financial charts for Flutter.',
+        const [],
+        '4.2.0',
+        DateTime.parse('2026-10-25T12:00:00Z'),
+        access: 'active',
+      ),
+      ListApiPackage(
+        'ledger_kit',
+        'Double-entry ledger primitives.',
+        const [],
+        '0.9.1',
+        DateTime.parse('2026-10-24T12:00:00Z'),
+        access: 'none',
+      ),
+    ];
+
+    Future<_MockPackagesRepository> pumpCustomerList(
+      WidgetTester tester,
+    ) async {
+      final repo = _MockPackagesRepository(
+        ListApi(
+          2,
+          customerPackages(),
+          counts: ListAccessCounts(all: 2, active: 1, requestable: 1),
+        ),
+      );
+      tester.view.physicalSize = const Size(1440, 1100);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _wrap(
+          PackageListPage(
+            authSession: _MockAuthSession(loggedIn: true, role: 'customer'),
+            packagesRepository: repo,
+            page: 0,
+            searchQuery: null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    testWidgets('keeps the header and the old rows until new data arrives', (
+      tester,
+    ) async {
+      final repo = await pumpCustomerList(tester);
+      final headerState = tester.state(find.byType(TopHeader));
+      final hold = Completer<void>();
+      repo.holds.add(hold);
+
+      await tester.tap(find.text('My access 1'));
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('ledger_kit'), findsOneWidget);
+      expect(
+        identical(tester.state(find.byType(TopHeader)), headerState),
+        isTrue,
+      );
+
+      hold.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('ledger_kit'), findsNothing);
+      expect(find.text('nxt_chart'), findsOneWidget);
+    });
+
+    testWidgets('a slow older response does not overwrite a newer one', (
+      tester,
+    ) async {
+      final repo = await pumpCustomerList(tester);
+      final slow = Completer<void>();
+      final fast = Completer<void>();
+      repo.holds.addAll([slow, fast]);
+
+      await tester.tap(find.text('My access 1'));
+      await tester.pump();
+      await tester.tap(find.text('Can request 1'));
+      await tester.pump();
+
+      fast.complete();
+      await tester.pump();
+      slow.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('ledger_kit'), findsOneWidget);
+      expect(find.text('nxt_chart'), findsNothing);
+    });
+  });
 }
