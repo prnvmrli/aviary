@@ -133,13 +133,16 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         if (state.errorType != null) ...[
                           const SizedBox(height: 12),
-                          Text(
-                            _errorMessage(state.errorType!),
-                            style: TextStyle(
-                              fontFamily: kUiFontFamily,
-                              fontSize: 13,
-                              height: 1.45,
-                              color: p.rust,
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              _errorMessage(state.errorType!),
+                              style: TextStyle(
+                                fontFamily: kUiFontFamily,
+                                fontSize: 13,
+                                height: 1.45,
+                                color: p.rust,
+                              ),
                             ),
                           ),
                         ],

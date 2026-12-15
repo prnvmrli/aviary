@@ -96,6 +96,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Enter both email and password.'), findsOneWidget);
+    final semantics = tester.widget<Semantics>(
+      find
+          .ancestor(
+            of: find.text('Enter both email and password.'),
+            matching: find.byType(Semantics),
+          )
+          .first,
+    );
+    expect(semantics.properties.liveRegion, isTrue);
     expect(authSession.lastEmail, isNull);
   });
 
