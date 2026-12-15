@@ -515,4 +515,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hidePassword => 'Hide password';
+
+  @override
+  String get accountRoleAdmin => 'Admin account';
+
+  @override
+  String get accountRoleDeveloper => 'Developer account';
+
+  @override
+  String get accountRoleCustomer => 'Customer account';
 }

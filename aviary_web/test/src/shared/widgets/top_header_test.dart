@@ -195,8 +195,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sign in'), findsNothing);
-    await tester.tap(find.text('sarah.chen@acme.com'));
+    // Trigger: the initial in a disc, with the email as its tooltip.
+    expect(find.text('S'), findsOneWidget);
+    expect(find.text('sarah.chen@acme.com'), findsNothing);
+    await tester.tap(find.byTooltip('sarah.chen@acme.com'));
     await tester.pumpAndSettle();
+    // Menu: the email, the role, then Sign out.
+    expect(find.text('sarah.chen@acme.com'), findsOneWidget);
+    expect(find.text('Customer account'), findsOneWidget);
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
 
@@ -229,6 +235,40 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('phone menu starts with the account and ends with Sign out', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(
+        TopHeader(
+          authSession: _FakeAuthSession(
+            loggedIn: true,
+            name: 'priya@northwind.capital',
+            role: 'admin',
+          ),
+          searchQuery: null,
+          onSearch: (_) {},
+        ),
+        adminRepo: _FakeAdminRepository(2),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('compact_menu_button')));
+    await tester.pumpAndSettle();
+
+    final email = tester.getTopLeft(find.text('priya@northwind.capital'));
+    final packages = tester.getTopLeft(find.text('Packages'));
+    final signOut = tester.getTopLeft(find.text('Sign out'));
+    expect(find.text('Admin account'), findsOneWidget);
+    expect(email.dy, lessThan(packages.dy));
+    expect(signOut.dy, greaterThan(packages.dy));
   });
 
   testWidgets('TopHeader hides Admin and badge for non-admin users', (

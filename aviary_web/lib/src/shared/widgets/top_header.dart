@@ -233,12 +233,11 @@ class _TopHeaderState extends State<TopHeader> {
         ),
         const SizedBox(width: 20),
         const _ThemeToggleButton(),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         if (widget.authSession.isLoggedIn)
           _AccountMenu(
             email: widget.authSession.ownerName ?? '',
-            // Below this width the email does not fit beside the nav.
-            showEmail: MediaQuery.sizeOf(context).width >= 960,
+            role: widget.authSession.userRole,
             onSignOut: () async {
               await widget.authSession.logout();
               if (context.mounted) context.go('/login');
@@ -315,6 +314,17 @@ class _TopHeaderState extends State<TopHeader> {
                     final isDark =
                         Theme.of(context).brightness == Brightness.dark;
                     return [
+                      if (widget.authSession.isLoggedIn) ...[
+                        PopupMenuItem<String>(
+                          enabled: false,
+                          padding: const EdgeInsets.all(12),
+                          child: _AccountIdentity(
+                            email: widget.authSession.ownerName ?? '',
+                            role: widget.authSession.userRole,
+                          ),
+                        ),
+                        const PopupMenuDivider(height: 9),
+                      ],
                       PopupMenuItem<String>(
                         value: 'packages',
                         child: Text(l10n.packagesNav),
@@ -345,12 +355,9 @@ class _TopHeaderState extends State<TopHeader> {
                         ),
                       ),
                       if (widget.authSession.isLoggedIn)
-                        PopupMenuItem<String>(
+                        const PopupMenuItem<String>(
                           value: 'logout',
-                          child: Text(
-                            l10n.logout,
-                            style: TextStyle(color: p.rust),
-                          ),
+                          child: _SignOutLabel(),
                         )
                       else
                         PopupMenuItem<String>(
@@ -623,80 +630,138 @@ class _HeaderIconButton extends StatelessWidget {
   }
 }
 
-/// Signed-in account: the email, opening a menu with "Sign out".
-class _AccountMenu extends StatelessWidget {
-  const _AccountMenu({
-    required this.email,
-    required this.showEmail,
-    required this.onSignOut,
-  });
+/// The signed-in account's email and role, at the top of both menus.
+class _AccountIdentity extends StatelessWidget {
+  const _AccountIdentity({required this.email, required this.role});
 
   final String email;
-  final bool showEmail;
-  final Future<void> Function() onSignOut;
+  final String? role;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final l10n = context.l10n;
+    final roleLabel = switch (role) {
+      'admin' => l10n.accountRoleAdmin,
+      'developer' => l10n.accountRoleDeveloper,
+      _ => l10n.accountRoleCustomer,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          email,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: p.ink,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          roleLabel,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 13,
+            color: p.mossInk,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Sign out" with its icon: ink, never rust (rust is errors and Decline).
+class _SignOutLabel extends StatelessWidget {
+  const _SignOutLabel();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.logout, size: 16, color: p.mossInk),
+        const SizedBox(width: 12),
+        Text(
+          context.l10n.logout,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: p.ink,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Signed-in account (see the "Account menu" boards): the initial in an
+/// ink disc that opens a menu with the email, the role and Sign out.
+class _AccountMenu extends StatelessWidget {
+  const _AccountMenu({
+    required this.email,
+    required this.role,
+    required this.onSignOut,
+  });
+
+  final String email;
+  final String? role;
+  final Future<void> Function() onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final initial = email.isEmpty ? '?' : email[0].toUpperCase();
     return PopupMenuButton<void>(
+      key: const ValueKey('account_menu_button'),
       tooltip: email,
-      offset: const Offset(0, 44),
+      offset: const Offset(0, 40),
       color: p.leaf,
+      elevation: 8,
+      shadowColor: p.ink.withValues(alpha: 0.25),
+      constraints: const BoxConstraints.tightFor(width: 264),
+      menuPadding: const EdgeInsets.all(8),
+      popUpAnimationStyle: AnimationStyle(
+        duration: const Duration(milliseconds: 180),
+        curve: const Cubic(0.23, 1, 0.32, 1),
+      ),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         side: BorderSide(color: p.rule),
       ),
       itemBuilder: (_) => [
         PopupMenuItem<void>(
+          enabled: false,
+          padding: const EdgeInsets.all(12),
+          child: _AccountIdentity(email: email, role: role),
+        ),
+        const PopupMenuDivider(height: 9),
+        PopupMenuItem<void>(
+          height: 36,
           onTap: onSignOut,
-          child: Text(l10n.logout, style: TextStyle(color: p.rust)),
+          child: const _SignOutLabel(),
         ),
       ],
-      child: showEmail ? _emailChip(p) : _iconChip(p),
-    );
-  }
-
-  Widget _iconChip(AviaryPalette p) => Container(
-    width: 38,
-    height: 38,
-    decoration: BoxDecoration(
-      color: p.leaf,
-      borderRadius: BorderRadius.circular(4),
-      border: Border.all(color: p.rule),
-    ),
-    child: Icon(Icons.person_outline, size: 18, color: p.ink),
-  );
-
-  Widget _emailChip(AviaryPalette p) {
-    return Container(
-      height: 38,
-      constraints: const BoxConstraints(maxWidth: 220),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: p.leaf,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: p.rule),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              email,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: kUiFontFamily,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: p.ink,
-              ),
-            ),
+      child: Container(
+        width: 32,
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: p.ink, shape: BoxShape.circle),
+        child: Text(
+          initial,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.paper,
           ),
-          const SizedBox(width: 4),
-          Icon(Icons.expand_more, size: 16, color: p.mossInk),
-        ],
+        ),
       ),
     );
   }

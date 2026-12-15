@@ -939,6 +939,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hide password'**
   String get hidePassword;
+
+  /// No description provided for @accountRoleAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin account'**
+  String get accountRoleAdmin;
+
+  /// No description provided for @accountRoleDeveloper.
+  ///
+  /// In en, this message translates to:
+  /// **'Developer account'**
+  String get accountRoleDeveloper;
+
+  /// No description provided for @accountRoleCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer account'**
+  String get accountRoleCustomer;
 }
 
 class _AppLocalizationsDelegate
