@@ -40,6 +40,7 @@ void main() {
 
         expect(theme.scaffoldBackgroundColor, resolved.paper);
         expect(theme.dividerColor, resolved.rule);
+        expect(theme.visualDensity, VisualDensity.standard);
         expect(theme.colorScheme.primary, resolved.ink);
         expect(theme.colorScheme.onPrimary, resolved.paper);
         expect(theme.colorScheme.onError, Colors.white);

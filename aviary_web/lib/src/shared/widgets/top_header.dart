@@ -10,6 +10,7 @@ import '../../core/theme/aviary_theme.dart';
 import '../../core/theme/theme_cubit.dart';
 import '../../features/admin/data/admin_repository.dart';
 import '../../l10n/app_localizations_ext.dart';
+import 'aviary_button.dart';
 import 'aviary_logo.dart';
 
 class TopHeader extends StatefulWidget {
@@ -620,21 +621,10 @@ class _SignInLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return OutlinedButton(
+    return AviaryButton(
+      label: context.l10n.signInCta,
+      variant: AviaryButtonVariant.outlined,
       onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: p.ink,
-        backgroundColor: p.leaf,
-        side: BorderSide(color: p.rule),
-        minimumSize: const Size(0, 38),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-      ),
-      child: Text(
-        context.l10n.signInCta,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-      ),
     );
   }
 }

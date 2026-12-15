@@ -209,6 +209,7 @@ class AviaryTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      visualDensity: VisualDensity.standard,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: p.paper,
       canvasColor: p.paper,
