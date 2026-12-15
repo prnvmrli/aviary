@@ -186,5 +186,38 @@
   "emailLabel": "Email",
   "passwordLabel": "Password",
   "signInCta": "Sign in",
-  "signInHelp": "Forgot your password or need an account? Ask your registry admin."
+  "signInHelp": "Forgot your password or need an account? Ask your registry admin.",
+  "requestWants": "{user} wants {package}",
+  "@requestWants": {
+    "placeholders": {
+      "user": {},
+      "package": {}
+    }
+  },
+  "planEnterprise": "Enterprise",
+  "planGrowth": "Growth",
+  "planStarter": "Starter",
+  "durationDays": "{count, plural, =1{1 day} other{{count} days}}",
+  "@durationDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMonths": "{count, plural, =1{1 month} other{{count} months}}",
+  "@durationMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminNoPendingRequests": "No pending access requests.",
+  "adminNoPackages": "No packages yet.",
+  "adminLoadFailed": "Failed to load admin data",
+  "tryAgain": "Try again",
+  "sortedByDownloads": "Sorted by downloads",
+  "sortedByName": "Sorted alphabetically",
+  "clearFilters": "Clear filters"
 }

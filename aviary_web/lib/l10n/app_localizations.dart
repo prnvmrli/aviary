@@ -717,6 +717,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Forgot your password or need an account? Ask your registry admin.'**
   String get signInHelp;
+
+  /// No description provided for @requestWants.
+  ///
+  /// In en, this message translates to:
+  /// **'{user} wants {package}'**
+  String requestWants(Object user, Object package);
+
+  /// No description provided for @planEnterprise.
+  ///
+  /// In en, this message translates to:
+  /// **'Enterprise'**
+  String get planEnterprise;
+
+  /// No description provided for @planGrowth.
+  ///
+  /// In en, this message translates to:
+  /// **'Growth'**
+  String get planGrowth;
+
+  /// No description provided for @planStarter.
+  ///
+  /// In en, this message translates to:
+  /// **'Starter'**
+  String get planStarter;
+
+  /// No description provided for @durationDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day} other{{count} days}}'**
+  String durationDays(int count);
+
+  /// No description provided for @durationMonths.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 month} other{{count} months}}'**
+  String durationMonths(int count);
+
+  /// No description provided for @adminNoPendingRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'No pending access requests.'**
+  String get adminNoPendingRequests;
+
+  /// No description provided for @adminNoPackages.
+  ///
+  /// In en, this message translates to:
+  /// **'No packages yet.'**
+  String get adminNoPackages;
+
+  /// No description provided for @adminLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load admin data'**
+  String get adminLoadFailed;
+
+  /// No description provided for @tryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get tryAgain;
+
+  /// No description provided for @sortedByDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted by downloads'**
+  String get sortedByDownloads;
+
+  /// No description provided for @sortedByName.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted alphabetically'**
+  String get sortedByName;
+
+  /// No description provided for @clearFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get clearFilters;
 }
 
 class _AppLocalizationsDelegate

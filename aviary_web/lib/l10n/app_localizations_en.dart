@@ -369,4 +369,61 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get signInHelp =>
       'Forgot your password or need an account? Ask your registry admin.';
+
+  @override
+  String requestWants(Object user, Object package) {
+    return '$user wants $package';
+  }
+
+  @override
+  String get planEnterprise => 'Enterprise';
+
+  @override
+  String get planGrowth => 'Growth';
+
+  @override
+  String get planStarter => 'Starter';
+
+  @override
+  String durationDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count months',
+      one: '1 month',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get adminNoPendingRequests => 'No pending access requests.';
+
+  @override
+  String get adminNoPackages => 'No packages yet.';
+
+  @override
+  String get adminLoadFailed => 'Failed to load admin data';
+
+  @override
+  String get tryAgain => 'Try again';
+
+  @override
+  String get sortedByDownloads => 'Sorted by downloads';
+
+  @override
+  String get sortedByName => 'Sorted alphabetically';
+
+  @override
+  String get clearFilters => 'Clear filters';
 }
