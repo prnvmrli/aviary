@@ -91,6 +91,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     AdminOperationsCubit cubit,
     AdminAccessRequest request,
   ) async {
+    final l10n = context.l10n;
     final tier = _selectedTiers[request.id] ?? 'enterprise';
     final durationDays = _selectedDurations[request.id] ?? 365;
     _pendingExitIds.add(request.id);
@@ -106,9 +107,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            cubit.state.errorMessage ?? 'Failed to approve access request.',
-          ),
+          content: Text(cubit.state.errorMessage ?? l10n.adminLoadFailed),
         ),
       );
     }
@@ -119,6 +118,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     AdminOperationsCubit cubit,
     AdminAccessRequest request,
   ) async {
+    final l10n = context.l10n;
     _pendingExitIds.add(request.id);
     final success = await cubit.declineRequest(request.id);
     if (!success) {
@@ -128,9 +128,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            cubit.state.errorMessage ?? 'Failed to decline access request.',
-          ),
+          content: Text(cubit.state.errorMessage ?? l10n.adminLoadFailed),
         ),
       );
     }
@@ -143,14 +141,13 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     String visibility,
   ) async {
     if (pkg.visibility == visibility) return;
+    final l10n = context.l10n;
     final success = await cubit.updatePackageTier(pkg.name, visibility);
     if (!context.mounted) return;
     if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            cubit.state.errorMessage ?? 'Failed to update package visibility.',
-          ),
+          content: Text(cubit.state.errorMessage ?? l10n.adminLoadFailed),
         ),
       );
     }
@@ -201,6 +198,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     }
 
     if (state.status == AdminOperationsStatus.failure && state.stats == null) {
+      final l10n = context.l10n;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -210,7 +208,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
               Icon(Icons.error_outline_rounded, size: 36, color: p.rust),
               const SizedBox(height: 12),
               Text(
-                'Failed to load admin data',
+                l10n.adminLoadFailed,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               if (state.errorMessage != null) ...[
@@ -222,7 +220,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
                 ),
               ],
               const SizedBox(height: 16),
-              AviaryButton(label: 'Try again', onPressed: cubit.load),
+              AviaryButton(label: l10n.tryAgain, onPressed: cubit.load),
             ],
           ),
         ),
@@ -347,7 +345,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
             showTopRule: true,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 20),
             child: Text(
-              'No pending access requests.',
+              l10n.adminNoPendingRequests,
               style: TextStyle(
                 fontFamily: kUiFontFamily,
                 fontSize: 15,
@@ -398,7 +396,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${request.userEmail} wants ${request.packageName}',
+          l10n.requestWants(request.userEmail, request.packageName),
           style: TextStyle(
             fontFamily: kUiFontFamily,
             fontSize: 15,
@@ -423,7 +421,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
             '\u201C${request.notes!.trim()}\u201D',
             style: TextStyle(
               fontFamily: kUiFontFamily,
-              fontSize: 14,
+              fontSize: 15,
               height: 1.45,
               color: p.ink,
             ),
@@ -434,10 +432,10 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
 
     final tierSelect = _InlineSelect<String>(
       value: selectedTier,
-      options: const [
-        _SelectOption(value: 'enterprise', label: 'Enterprise'),
-        _SelectOption(value: 'growth', label: 'Growth'),
-        _SelectOption(value: 'starter', label: 'Starter'),
+      options: [
+        _SelectOption(value: 'enterprise', label: l10n.planEnterprise),
+        _SelectOption(value: 'growth', label: l10n.planGrowth),
+        _SelectOption(value: 'starter', label: l10n.planStarter),
       ],
       enabled: !isBusy,
       onChanged: (value) {
@@ -447,11 +445,11 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
 
     final durationSelect = _InlineSelect<int>(
       value: selectedDuration,
-      options: const [
-        _SelectOption(value: 30, label: '30 days'),
-        _SelectOption(value: 90, label: '90 days'),
-        _SelectOption(value: 365, label: '12 months'),
-        _SelectOption(value: 730, label: '24 months'),
+      options: [
+        _SelectOption(value: 30, label: l10n.durationDays(30)),
+        _SelectOption(value: 90, label: l10n.durationDays(90)),
+        _SelectOption(value: 365, label: l10n.durationMonths(12)),
+        _SelectOption(value: 730, label: l10n.durationMonths(24)),
       ],
       enabled: !isBusy,
       onChanged: (value) {
@@ -549,7 +547,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
             l10n.visibilitySubtitle,
             style: TextStyle(
               fontFamily: kUiFontFamily,
-              fontSize: 14,
+              fontSize: 13,
               height: 1.45,
               color: p.mossInk,
             ),
@@ -611,7 +609,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
             showTopRule: isCompact,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 20),
             child: Text(
-              'No packages yet.',
+              l10n.adminNoPackages,
               style: TextStyle(
                 fontFamily: kUiFontFamily,
                 fontSize: 15,
@@ -1054,7 +1052,7 @@ class _InlineSelectState<T> extends State<_InlineSelect<T>>
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: kUiFontFamily,
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: FontWeight.w500,
                           color: widget.enabled ? p.ink : p.mossInk,
                         ),
@@ -1122,7 +1120,7 @@ class _MenuOptionTileState extends State<_MenuOptionTile> {
                   widget.label,
                   style: TextStyle(
                     fontFamily: kUiFontFamily,
-                    fontSize: 14,
+                    fontSize: 15,
                     fontWeight: widget.selected
                         ? FontWeight.w600
                         : FontWeight.w400,
