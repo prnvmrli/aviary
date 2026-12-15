@@ -1,10 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:aviary_web/l10n/app_localizations.dart';
 import 'package:aviary_web/src/core/auth/auth_session.dart';
 import 'package:aviary_web/src/core/network/api_client.dart';
@@ -13,6 +8,14 @@ import 'package:aviary_web/src/core/theme/theme_cubit.dart';
 import 'package:aviary_web/src/features/admin/data/admin_models.dart';
 import 'package:aviary_web/src/features/admin/data/admin_repository.dart';
 import 'package:aviary_web/src/features/admin/presentation/pages/admin_tokens_page.dart';
+import 'package:aviary_web/src/shared/widgets/aviary_button.dart';
+import 'package:aviary_web/src/shared/widgets/command_block.dart';
+import 'package:aviary_web/src/shared/widgets/panel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 class _FakeAuthSession extends AuthSession {
   _FakeAuthSession({required this.role}) : super(ApiClient());
@@ -23,7 +26,7 @@ class _FakeAuthSession extends AuthSession {
   bool get isLoggedIn => true;
 
   @override
-  String? get ownerName => 'user@aviary.dev';
+  String? get ownerName => 'Priya Raman';
 
   @override
   String? get userRole => role;
@@ -39,11 +42,16 @@ class _FakeAuthSession extends AuthSession {
 }
 
 class _FakeAdminRepository extends AdminRepository {
-  _FakeAdminRepository() : super(ApiClient());
+  _FakeAdminRepository({this.tokens = const []}) : super(ApiClient());
+
+  final List<AdminToken> tokens;
+  String? createdName;
+  int? createdExpiryDays;
+  String? revokedTokenId;
 
   @override
   Future<List<AdminToken>> listTokens({bool includeAll = false}) async =>
-      const [];
+      tokens;
 
   @override
   Future<List<AdminUser>> listUsers() async => const [];
@@ -53,6 +61,23 @@ class _FakeAdminRepository extends AdminRepository {
     bool includeAll = false,
     int limit = 100,
   }) async => const [];
+
+  @override
+  Future<String> createToken({
+    required String name,
+    int? expiryDays,
+    bool canDownload = true,
+    bool canPublish = false,
+  }) async {
+    createdName = name;
+    createdExpiryDays = expiryDays;
+    return 'avy_live_7Hq2mR9xKc41TfZpW0bNe8Ld3sYv';
+  }
+
+  @override
+  Future<void> revokeToken({required String tokenId}) async {
+    revokedTokenId = tokenId;
+  }
 }
 
 class _HeaderAdminRepository extends AdminRepository {
@@ -63,7 +88,7 @@ class _HeaderAdminRepository extends AdminRepository {
       AdminStats(pendingApprovals: 0, activeSubscriptions: 0, totalPackages: 0);
 }
 
-Widget _wrap(Widget child) {
+Widget _wrap(Widget child, {ThemeMode mode = ThemeMode.light}) {
   return RepositoryProvider<AdminRepository>.value(
     value: _HeaderAdminRepository(),
     child: BlocProvider(
@@ -73,6 +98,7 @@ Widget _wrap(Widget child) {
         supportedLocales: AppLocalizations.supportedLocales,
         theme: AviaryTheme.light(),
         darkTheme: AviaryTheme.dark(),
+        themeMode: mode,
         home: child,
       ),
     ),
@@ -80,8 +106,172 @@ Widget _wrap(Widget child) {
 }
 
 void main() {
+  final sampleTokens = [
+    AdminToken(
+      id: 1,
+      name: 'ci-northwind-main',
+      token: 'avy_live_***',
+      ownerName: 'Priya Raman',
+      status: 'active',
+      canDownload: true,
+      canPublish: true,
+      revoked: false,
+      createdAt: '2026-12-10T10:00:00Z',
+      expiresAt: '2027-12-15T00:00:00Z',
+      lastUsedAt: null,
+    ),
+    AdminToken(
+      id: 2,
+      name: 'release-bot',
+      token: 'avy_live_***',
+      ownerName: 'Platform team (internal)',
+      status: 'active',
+      canDownload: true,
+      canPublish: true,
+      revoked: false,
+      createdAt: '2026-12-01T10:00:00Z',
+      expiresAt: null,
+      lastUsedAt: DateTime.now()
+          .toUtc()
+          .subtract(const Duration(hours: 2))
+          .toIso8601String(),
+    ),
+  ];
+
+  testWidgets('AdminTokensPage renders header, issue panel, and register table', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(
+        AdminTokensPage(
+          authSession: _FakeAuthSession(role: 'admin'),
+          adminRepository: _FakeAdminRepository(tokens: sampleTokens),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tokens'), findsAtLeastNWidgets(2));
+    expect(
+      find.text(
+        'Tokens let dart pub and CI download packages. Each token has the access of the person it belongs to.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Issue a token'), findsOneWidget);
+    expect(find.text('Issue token'), findsOneWidget);
+
+    // Table columns & rows
+    expect(find.text('Name'), findsAtLeastNWidgets(2));
+    expect(find.text('Belongs to'), findsAtLeastNWidgets(2));
+    expect(find.text('Last used'), findsOneWidget);
+    expect(find.text('Expires'), findsAtLeastNWidgets(2));
+    expect(find.text('ci-northwind-main'), findsAtLeastNWidgets(1));
+    expect(find.text('release-bot'), findsOneWidget);
+    expect(find.text('Platform team (internal)'), findsOneWidget);
+    expect(find.text('Never'), findsNWidgets(3));
+    expect(find.text('Revoke'), findsNWidgets(2));
+  });
+
   testWidgets(
-    'AdminTokensPage hides scope checkboxes and shows developer help text',
+    'AdminTokensPage shows created token in CommandBlock and switches Issue token to outlined Issue another',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1080);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = _FakeAdminRepository(tokens: sampleTokens);
+
+      await tester.pumpWidget(
+        _wrap(
+          AdminTokensPage(
+            authSession: _FakeAuthSession(role: 'admin'),
+            adminRepository: repo,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(Panel),
+          matching: find.byType(TextField),
+        ),
+        'ci-northwind-main',
+      );
+      await tester.tap(find.text('Issue token'));
+      await tester.pumpAndSettle();
+
+      expect(repo.createdName, equals('ci-northwind-main'));
+      expect(find.byType(CommandBlock), findsOneWidget);
+      expect(
+        find.text('avy_live_7Hq2mR9xKc41TfZpW0bNe8Ld3sYv'),
+        findsOneWidget,
+      );
+      expect(
+        find.text("Copy this token now. It won't be shown again."),
+        findsOneWidget,
+      );
+      expect(find.text('Copy token'), findsOneWidget);
+
+      final issueAnotherFinder = find.ancestor(
+        of: find.text('Issue another'),
+        matching: find.byType(AviaryButton),
+      );
+      expect(issueAnotherFinder, findsOneWidget);
+      expect(
+        tester.widget<AviaryButton>(issueAnotherFinder).variant,
+        equals(AviaryButtonVariant.outlined),
+      );
+
+      // Tapping Issue another resets back to primary Issue token
+      await tester.tap(find.text('Issue another'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CommandBlock), findsNothing);
+      final issueTokenFinder = find.ancestor(
+        of: find.text('Issue token'),
+        matching: find.byType(AviaryButton),
+      );
+      expect(
+        tester.widget<AviaryButton>(issueTokenFinder).variant,
+        equals(AviaryButtonVariant.primary),
+      );
+    },
+  );
+
+  testWidgets('AdminTokensPage revokes token from table row', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final repo = _FakeAdminRepository(tokens: sampleTokens);
+
+    await tester.pumpWidget(
+      _wrap(
+        AdminTokensPage(
+          authSession: _FakeAuthSession(role: 'admin'),
+          adminRepository: repo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Revoke').first);
+    await tester.pumpAndSettle();
+
+    expect(repo.revokedTokenId, equals('1'));
+  });
+
+  testWidgets(
+    'AdminTokensPage shows role-based help text for developer and customer',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 1080);
       tester.view.devicePixelRatio = 1.0;
@@ -98,23 +288,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(CheckboxListTile), findsNothing);
-      expect(find.text('Download'), findsNothing);
-      expect(find.text('Publish'), findsNothing);
       expect(
         find.text('Tokens can download and publish packages.'),
         findsOneWidget,
       );
-    },
-  );
-
-  testWidgets(
-    'AdminTokensPage hides scope checkboxes and shows customer help text',
-    (tester) async {
-      tester.view.physicalSize = const Size(1440, 1080);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
         _wrap(
@@ -126,51 +303,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(CheckboxListTile), findsNothing);
-      expect(find.text('Download'), findsNothing);
-      expect(find.text('Publish'), findsNothing);
-      expect(
-        find.text('Download-only token. Requires an active subscription.'),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets(
-    'AdminTokensPage shows role-based help text for admin and client roles',
-    (tester) async {
-      tester.view.physicalSize = const Size(1440, 1080);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(
-        _wrap(
-          AdminTokensPage(
-            authSession: _FakeAuthSession(role: 'admin'),
-            adminRepository: _FakeAdminRepository(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(CheckboxListTile), findsNothing);
-      expect(
-        find.text('Tokens can download and publish packages.'),
-        findsOneWidget,
-      );
-
-      await tester.pumpWidget(
-        _wrap(
-          AdminTokensPage(
-            authSession: _FakeAuthSession(role: 'client'),
-            adminRepository: _FakeAdminRepository(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(CheckboxListTile), findsNothing);
       expect(
         find.text('Download-only token. Requires an active subscription.'),
         findsOneWidget,
@@ -216,13 +348,59 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.widgetWithText(TextField, 'Token name'),
+        find.descendant(
+          of: find.byType(Panel),
+          matching: find.byType(TextField),
+        ),
         'ci-download',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Create token'));
+      await tester.tap(find.text('Issue token'));
       await tester.pumpAndSettle();
 
-      expect(find.text(errorMessage), findsOneWidget);
+      expect(find.textContaining(errorMessage), findsOneWidget);
     },
   );
+
+  testWidgets('AdminTokensPage renders cleanly at 390px phone width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(
+        AdminTokensPage(
+          authSession: _FakeAuthSession(role: 'admin'),
+          adminRepository: _FakeAdminRepository(tokens: sampleTokens),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Issue a token'), findsOneWidget);
+    expect(find.text('ci-northwind-main'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets('AdminTokensPage renders cleanly in dark mode', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(
+        AdminTokensPage(
+          authSession: _FakeAuthSession(role: 'admin'),
+          adminRepository: _FakeAdminRepository(tokens: sampleTokens),
+        ),
+        mode: ThemeMode.dark,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Issue a token'), findsOneWidget);
+    expect(find.text('ci-northwind-main'), findsAtLeastNWidgets(1));
+  });
 }
