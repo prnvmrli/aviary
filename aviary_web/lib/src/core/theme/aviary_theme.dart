@@ -190,12 +190,12 @@ class AviaryTheme {
 
     final colorScheme = ColorScheme(
       brightness: brightness,
-      primary: p.goldfinch,
-      onPrimary: p.onGoldfinch,
+      primary: p.ink,
+      onPrimary: p.paper,
       secondary: p.kingfisher,
       onSecondary: isDark ? p.paper : Colors.white,
       error: p.rust,
-      onError: Colors.white,
+      onError: isDark ? p.paper : Colors.white,
       surface: p.leaf,
       onSurface: p.ink,
       outline: p.rule,

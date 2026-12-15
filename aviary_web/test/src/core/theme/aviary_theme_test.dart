@@ -40,6 +40,9 @@ void main() {
 
         expect(theme.scaffoldBackgroundColor, resolved.paper);
         expect(theme.dividerColor, resolved.rule);
+        expect(theme.colorScheme.primary, resolved.ink);
+        expect(theme.colorScheme.onPrimary, resolved.paper);
+        expect(theme.colorScheme.onError, Colors.white);
         expect(theme.textTheme.bodyMedium?.fontFamily, 'Schibsted Grotesk');
         expect(theme.textTheme.bodyMedium?.fontSize, 15);
         expect(theme.textTheme.bodyMedium?.height, 1.45);
@@ -95,6 +98,9 @@ void main() {
 
         expect(theme.scaffoldBackgroundColor, resolved.paper);
         expect(theme.dividerColor, resolved.rule);
+        expect(theme.colorScheme.primary, resolved.ink);
+        expect(theme.colorScheme.onPrimary, resolved.paper);
+        expect(theme.colorScheme.onError, resolved.paper);
         expect(theme.textTheme.bodyMedium?.fontFamily, 'Schibsted Grotesk');
       },
     );
