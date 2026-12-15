@@ -233,10 +233,19 @@ class _TopHeaderState extends State<TopHeader> {
         ),
         const SizedBox(width: 20),
         const _ThemeToggleButton(),
-        if (!widget.authSession.isLoggedIn) ...[
-          const SizedBox(width: 10),
+        const SizedBox(width: 10),
+        if (widget.authSession.isLoggedIn)
+          _AccountMenu(
+            email: widget.authSession.ownerName ?? '',
+            // Below this width the email does not fit beside the nav.
+            showEmail: MediaQuery.sizeOf(context).width >= 960,
+            onSignOut: () async {
+              await widget.authSession.logout();
+              if (context.mounted) context.go('/login');
+            },
+          )
+        else
           _SignInLink(onTap: () => context.go('/login')),
-        ],
       ],
     );
   }
@@ -609,6 +618,85 @@ class _HeaderIconButton extends StatelessWidget {
         onPressed: onPressed,
         tooltip: tooltip,
         icon: Icon(icon, size: 18, color: iconColor ?? p.ink),
+      ),
+    );
+  }
+}
+
+/// Signed-in account: the email, opening a menu with "Sign out".
+class _AccountMenu extends StatelessWidget {
+  const _AccountMenu({
+    required this.email,
+    required this.showEmail,
+    required this.onSignOut,
+  });
+
+  final String email;
+  final bool showEmail;
+  final Future<void> Function() onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final l10n = context.l10n;
+    return PopupMenuButton<void>(
+      tooltip: email,
+      offset: const Offset(0, 44),
+      color: p.leaf,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: p.rule),
+      ),
+      itemBuilder: (_) => [
+        PopupMenuItem<void>(
+          onTap: onSignOut,
+          child: Text(l10n.logout, style: TextStyle(color: p.rust)),
+        ),
+      ],
+      child: showEmail ? _emailChip(p) : _iconChip(p),
+    );
+  }
+
+  Widget _iconChip(AviaryPalette p) => Container(
+    width: 38,
+    height: 38,
+    decoration: BoxDecoration(
+      color: p.leaf,
+      borderRadius: BorderRadius.circular(4),
+      border: Border.all(color: p.rule),
+    ),
+    child: Icon(Icons.person_outline, size: 18, color: p.ink),
+  );
+
+  Widget _emailChip(AviaryPalette p) {
+    return Container(
+      height: 38,
+      constraints: const BoxConstraints(maxWidth: 220),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: p.leaf,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: p.rule),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              email,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: p.ink,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Icon(Icons.expand_more, size: 16, color: p.mossInk),
+        ],
       ),
     );
   }

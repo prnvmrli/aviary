@@ -73,7 +73,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashboard => 'Admin Dashboard';
 
   @override
-  String get logout => 'Logout';
+  String get logout => 'Sign out';
 
   @override
   String sessionToken(Object token) {

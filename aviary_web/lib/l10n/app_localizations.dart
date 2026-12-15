@@ -205,7 +205,7 @@ abstract class AppLocalizations {
   /// No description provided for @logout.
   ///
   /// In en, this message translates to:
-  /// **'Logout'**
+  /// **'Sign out'**
   String get logout;
 
   /// No description provided for @sessionToken.

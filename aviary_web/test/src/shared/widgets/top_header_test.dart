@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 class _FakeAuthSession extends AuthSession {
@@ -31,6 +32,11 @@ class _FakeAuthSession extends AuthSession {
 
   @override
   bool get isAdmin => role == 'admin';
+
+  bool loggedOut = false;
+
+  @override
+  Future<void> logout() async => loggedOut = true;
 }
 
 class _FakeAdminRepository extends AdminRepository {
@@ -142,6 +148,87 @@ void main() {
 
     expect(find.text('Admin'), findsOneWidget);
     expect(find.byKey(const ValueKey('admin_pending_badge')), findsNothing);
+  });
+
+  testWidgets('signed-in desktop header shows the account and signs out', (
+    tester,
+  ) async {
+    final session = _FakeAuthSession(
+      loggedIn: true,
+      name: 'sarah.chen@acme.com',
+      role: 'customer',
+    );
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => Scaffold(
+            body: TopHeader(
+              authSession: session,
+              searchQuery: null,
+              onSearch: (_) {},
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/login',
+          builder: (_, _) => const Scaffold(body: Text('login page')),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      BlocProvider(
+        create: (_) => ThemeCubit(),
+        child: MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AviaryTheme.light(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sign in'), findsNothing);
+    await tester.tap(find.text('sarah.chen@acme.com'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(session.loggedOut, isTrue);
+    expect(find.text('login page'), findsOneWidget);
+  });
+
+  testWidgets('signed-in admin header fits at 760px without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(
+        TopHeader(
+          authSession: _FakeAuthSession(
+            loggedIn: true,
+            name: 'platform-admin@northwind.capital',
+            role: 'admin',
+          ),
+          searchQuery: null,
+          onSearch: (_) {},
+        ),
+        adminRepo: _FakeAdminRepository(12),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('TopHeader hides Admin and badge for non-admin users', (

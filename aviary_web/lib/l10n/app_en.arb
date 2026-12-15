@@ -30,7 +30,7 @@
   "invalidTokenUnauthorized": "Invalid token or unauthorized",
   "validating": "Validating...",
   "adminDashboard": "Admin Dashboard",
-  "logout": "Logout",
+  "logout": "Sign out",
   "sessionToken": "Session: {token}",
   "@sessionToken": {
     "placeholders": {
