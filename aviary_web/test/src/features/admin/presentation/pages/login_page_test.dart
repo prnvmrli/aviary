@@ -6,7 +6,6 @@ import 'package:aviary_web/src/core/theme/theme_cubit.dart';
 import 'package:aviary_web/src/features/admin/presentation/pages/login_page.dart';
 import 'package:aviary_web/src/shared/widgets/aviary_button.dart';
 import 'package:aviary_web/src/shared/widgets/aviary_logo.dart';
-import 'package:aviary_web/src/shared/widgets/fade_slide_in.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +44,7 @@ Widget _wrap(Widget child, {ThemeMode mode = ThemeMode.light}) {
 
 void main() {
   testWidgets(
-    'LoginPage renders mark, title, email/password fields, and Sign in without FadeSlideIn',
+    'LoginPage renders mark, title, email/password fields, and Sign in',
     (tester) async {
       final authSession = _MockAuthSession();
       tester.view.physicalSize = const Size(1440, 900);
@@ -57,8 +56,6 @@ void main() {
         _wrap(LoginPage(authSession: authSession, from: null)),
       );
       await tester.pump();
-
-      expect(find.byType(FadeSlideIn), findsNothing);
       expect(find.byType(AviaryLogoMark), findsOneWidget);
       expect(find.text('Sign in to Aviary'), findsOneWidget);
       expect(

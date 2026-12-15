@@ -10,7 +10,6 @@ import 'package:aviary_web/src/features/admin/data/admin_models.dart';
 import 'package:aviary_web/src/features/admin/data/admin_repository.dart';
 import 'package:aviary_web/src/features/packages/data/packages_repository.dart';
 import 'package:aviary_web/src/features/packages/presentation/pages/package_list_page.dart';
-import 'package:aviary_web/src/shared/widgets/fade_slide_in.dart';
 import 'package:aviary_web/src/shared/widgets/register_row.dart';
 import 'package:aviary_web/src/shared/widgets/top_header.dart';
 import 'package:flutter/material.dart';
@@ -148,47 +147,44 @@ void main() {
     ),
   ];
 
-  testWidgets(
-    'PackageListPage renders register table rows immediately with no FadeSlideIn',
-    (tester) async {
-      final authSession = _MockAuthSession(loggedIn: true, role: 'admin');
-      final repo = _MockPackagesRepository(ListApi(3, samplePackages));
+  testWidgets('PackageListPage renders register table rows immediately', (
+    tester,
+  ) async {
+    final authSession = _MockAuthSession(loggedIn: true, role: 'admin');
+    final repo = _MockPackagesRepository(ListApi(3, samplePackages));
 
-      tester.view.physicalSize = const Size(1440, 1100);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.physicalSize = const Size(1440, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        _wrap(
-          PackageListPage(
-            authSession: authSession,
-            packagesRepository: repo,
-            page: 0,
-            searchQuery: null,
-          ),
+    await tester.pumpWidget(
+      _wrap(
+        PackageListPage(
+          authSession: authSession,
+          packagesRepository: repo,
+          page: 0,
+          searchQuery: null,
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(RegisterRow), findsNWidgets(3));
 
-      expect(find.byType(FadeSlideIn), findsNothing);
-      expect(find.byType(RegisterRow), findsNWidgets(3));
+    // Column headers
+    expect(find.text('Package'), findsOneWidget);
+    expect(find.text('Latest'), findsOneWidget);
+    expect(find.text('Tier'), findsOneWidget);
+    expect(find.text('Updated'), findsOneWidget);
 
-      // Column headers
-      expect(find.text('Package'), findsOneWidget);
-      expect(find.text('Latest'), findsOneWidget);
-      expect(find.text('Tier'), findsOneWidget);
-      expect(find.text('Updated'), findsOneWidget);
-
-      // Register rows
-      expect(find.text('aviary_core'), findsOneWidget);
-      expect(find.text('2.4.0'), findsOneWidget);
-      expect(find.text('aviary_crypto'), findsOneWidget);
-      expect(find.text('1.1.0'), findsOneWidget);
-      expect(find.text('aviary_protobuf'), findsOneWidget);
-      expect(find.text('0.8.2'), findsOneWidget);
-    },
-  );
+    // Register rows
+    expect(find.text('aviary_core'), findsOneWidget);
+    expect(find.text('2.4.0'), findsOneWidget);
+    expect(find.text('aviary_crypto'), findsOneWidget);
+    expect(find.text('1.1.0'), findsOneWidget);
+    expect(find.text('aviary_protobuf'), findsOneWidget);
+    expect(find.text('0.8.2'), findsOneWidget);
+  });
 
   testWidgets(
     'PackageListPage displays filter tabs for privileged users and filters packages on click',

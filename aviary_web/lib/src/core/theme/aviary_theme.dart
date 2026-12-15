@@ -146,39 +146,6 @@ extension AviaryPaletteContext on BuildContext {
   }
 }
 
-// Legacy palette retained until T9 so existing pages continue to compile.
-class AviaryColors {
-  // Brand
-  static const primary = Color(0xFF4F46E5);
-  static const primaryHover = Color(0xFF4338CA);
-  static const primaryAccent = Color(0xFF6366F1);
-  static const primaryLight = Color(0xFFEEF2FF);
-  static const primaryDarkContainer = Color(0xFF1E1B4B);
-
-  // Light Mode Surfaces & Text
-  static const lightCanvas = Color(0xFFF8FAFC);
-  static const lightCard = Color(0xFFFFFFFF);
-  static const lightBorder = Color(0xFFE2E8F0);
-  static const lightInputBg = Color(0xFFF1F5F9);
-  static const lightTextPrimary = Color(0xFF0F172A);
-  static const lightTextSecondary = Color(0xFF64748B);
-  static const lightTextMuted = Color(0xFF94A3B8);
-
-  // Dark Mode Surfaces & Text
-  static const darkCanvas = Color(0xFF0F172A);
-  static const darkCard = Color(0xFF1E293B);
-  static const darkBorder = Color(0xFF334155);
-  static const darkInputBg = Color(0xFF0F172A);
-  static const darkTextPrimary = Color(0xFFF8FAFC);
-  static const darkTextSecondary = Color(0xFF94A3B8);
-  static const darkTextMuted = Color(0xFF64748B);
-
-  // Status & Telemetry
-  static const statusOperational = Color(0xFF10B981);
-  static const statusWarning = Color(0xFFF59E0B);
-  static const statusError = Color(0xFFEF4444);
-}
-
 class AviaryTheme {
   static ThemeData light() => _buildTheme(Brightness.light);
 
