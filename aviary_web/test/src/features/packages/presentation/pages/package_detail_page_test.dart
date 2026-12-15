@@ -1,6 +1,3 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:aviary_api/models.dart';
 import 'package:aviary_web/l10n/app_localizations.dart';
 import 'package:aviary_web/src/core/auth/auth_session.dart';
@@ -9,6 +6,12 @@ import 'package:aviary_web/src/core/theme/aviary_theme.dart';
 import 'package:aviary_web/src/core/theme/theme_cubit.dart';
 import 'package:aviary_web/src/features/packages/data/packages_repository.dart';
 import 'package:aviary_web/src/features/packages/presentation/pages/package_detail_page.dart';
+import 'package:aviary_web/src/shared/widgets/command_block.dart';
+import 'package:aviary_web/src/shared/widgets/panel.dart';
+import 'package:aviary_web/src/shared/widgets/register_row.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 class _MockAuthSession extends AuthSession {
   _MockAuthSession({this.loggedIn = true, this.role = 'customer'})
@@ -112,7 +115,7 @@ void main() {
   );
 
   testWidgets(
-    'PackageDetailPage renders subscribed package hero, tabs, and installation sidebar',
+    'PackageDetailPage renders header, tabs, and install panel on desktop',
     (tester) async {
       final authSession = _MockAuthSession(loggedIn: true, role: 'customer');
       final repo = _MockPackagesRepository(sampleSubscribed);
@@ -134,41 +137,31 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Breadcrumbs & Hero
-      expect(find.text('Packages'), findsNWidgets(2)); // header + breadcrumb
-      expect(
-        find.text('analytics_engine'),
-        findsNWidgets(2),
-      ); // breadcrumb + hero title
+      expect(find.text('All packages'), findsOneWidget);
+      expect(find.text('analytics_engine'), findsOneWidget);
+      expect(find.text('2.4.0'), findsOneWidget);
 
-      // Hero
-      expect(find.text('v2.4.0'), findsOneWidget);
-      expect(find.text('Subscribed (ENTERPRISE)'), findsOneWidget);
-      expect(find.text('CATALOG'), findsOneWidget);
-      expect(find.text('Copy pubspec'), findsOneWidget);
-      expect(find.text('Report Issue'), findsOneWidget);
-
-      // Left documentation pane tabs
+      // Tabs
       expect(find.text('Readme'), findsOneWidget);
+      expect(find.text('Versions 2'), findsOneWidget);
       expect(find.text('Changelog'), findsOneWidget);
-      expect(find.text('Example'), findsOneWidget);
-      expect(find.text('Versions (2)'), findsOneWidget);
-      expect(find.text('Pub Score'), findsOneWidget);
+      expect(find.text('Readme markdown body'), findsOneWidget);
 
-      // Readme section
-      expect(find.text('Getting Started'), findsOneWidget);
-      expect(find.text('Key Features'), findsOneWidget);
-      expect(find.text('Auto Route Telemetry'), findsOneWidget);
-      expect(find.text('Encrypted Offline Queue'), findsOneWidget);
-
-      // Right sidebar
-      expect(find.text('INSTALLATION'), findsOneWidget);
-      expect(find.text('flutter pub add analytics_engine'), findsOneWidget);
-      expect(find.text('ACCESS ENTITLEMENT'), findsOneWidget);
-      expect(find.text('Active Subscription (ENTERPRISE)'), findsOneWidget);
-      expect(find.text('METADATA'), findsOneWidget);
-      expect(find.text('DIRECT DEPENDENCIES (3)'), findsOneWidget);
-      expect(find.text('Security Check Passed'), findsOneWidget);
+      // Install panel with CommandBlock
+      expect(find.byType(Panel), findsOneWidget);
+      expect(find.byType(CommandBlock), findsOneWidget);
+      expect(find.text('Install'), findsOneWidget);
+      expect(
+        find.text(
+          'dart pub add analytics_engine \\\n  --hosted-url https://pub.aviary.dev',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Copy command'), findsOneWidget);
+      expect(find.text('Active'), findsOneWidget);
+      expect(find.text('Dart SDK'), findsOneWidget);
+      expect(find.text('Licence'), findsOneWidget);
+      expect(find.text('Uploaded by'), findsOneWidget);
     },
   );
 
@@ -195,35 +188,29 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Gated badges & cards
-      expect(find.text('Subscription Required'), findsOneWidget);
-      expect(find.text('ACCESS RESTRICTED'), findsOneWidget);
-      expect(find.text('Commercial SDK License Required'), findsOneWidget);
-      expect(find.text('Request Access'), findsNWidgets(2)); // hero + sidebar
+      expect(find.text('Request access'), findsOneWidget);
 
-      // Tap Request Access in hero
-      await tester.tap(find.text('Request Access').first);
+      await tester.tap(find.text('Request access'));
       await tester.pumpAndSettle();
 
-      // Dialog opens
-      expect(find.text('Request Access: analytics_engine'), findsOneWidget);
-      expect(find.text('Submit Request'), findsOneWidget);
+      expect(find.text('Request access: analytics_engine'), findsOneWidget);
+      expect(find.text('Submit request'), findsOneWidget);
 
-      // Fill in notes and submit
       await tester.enterText(
         find.byType(TextField).last,
         'Evaluating for enterprise rollout',
       );
-      await tester.tap(find.text('Submit Request'));
+      await tester.tap(find.text('Submit request'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(repo.lastRequestedPackage, 'analytics_engine');
       expect(repo.lastRequestedNotes, 'Evaluating for enterprise rollout');
+      expect(find.text('Requested'), findsOneWidget);
     },
   );
 
-  testWidgets('PackageDetailPage switches documentation tabs on click', (
+  testWidgets('PackageDetailPage switches tabs immediately with no animation', (
     tester,
   ) async {
     final authSession = _MockAuthSession(loggedIn: true, role: 'customer');
@@ -246,27 +233,49 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Switch to Changelog tab
+    await tester.tap(find.text('Versions 2'));
+    await tester.pump();
+    expect(find.byType(RegisterRow), findsNWidgets(2));
+    expect(find.text('2.3.1'), findsOneWidget);
+
     await tester.tap(find.text('Changelog'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.text('Changelog markdown body'), findsOneWidget);
-
-    // Switch to Example tab
-    await tester.tap(find.text('Example'));
-    await tester.pumpAndSettle();
-    expect(find.text('Complete Example Application'), findsOneWidget);
-
-    // Switch to Versions tab
-    await tester.tap(find.text('Versions (2)'));
-    await tester.pumpAndSettle();
-    expect(find.text('Published Versions (2)'), findsOneWidget);
-    expect(find.text('Copy CLI'), findsNWidgets(2));
-
-    // Switch to Pub Score tab
-    await tester.tap(find.text('Pub Score'));
-    await tester.pumpAndSettle();
-    expect(find.text('Package Quality Score'), findsOneWidget);
-    expect(find.text('140 / 140'), findsOneWidget);
-    expect(find.text('140/140'), findsOneWidget);
   });
+
+  testWidgets(
+    'PackageDetailPage moves install panel above tabs and wraps command to 3 lines on phone',
+    (tester) async {
+      final authSession = _MockAuthSession(loggedIn: true, role: 'customer');
+      final repo = _MockPackagesRepository(sampleSubscribed);
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        _wrap(
+          PackageDetailPage(
+            authSession: authSession,
+            packagesRepository: repo,
+            name: 'analytics_engine',
+            version: '2.4.0',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final panelTop = tester.getTopLeft(find.byType(Panel)).dy;
+      final tabsTop = tester.getTopLeft(find.text('Readme')).dy;
+      expect(panelTop, lessThan(tabsTop));
+
+      expect(
+        find.text(
+          'dart pub add analytics_engine \\\n  --hosted-url \\\n  https://pub.aviary.dev',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }
