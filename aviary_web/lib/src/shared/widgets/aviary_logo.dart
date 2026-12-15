@@ -1,31 +1,27 @@
+import 'package:aviary_web/src/core/theme/aviary_theme.dart';
 import 'package:flutter/material.dart';
 
+/// Origami "A" mark: ink on goldfinch, no gradient or shadow.
 class AviaryLogoMark extends StatelessWidget {
-  const AviaryLogoMark({this.size = 40, this.borderRadius = 12, super.key});
+  const AviaryLogoMark({this.size = 32, this.borderRadius = 8, super.key});
 
   final double size;
   final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: const Color(0xFF4F46E5),
+        color: p.goldfinch,
         borderRadius: BorderRadius.circular(borderRadius),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF4F46E5).withValues(alpha: 0.35),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Center(
         child: CustomPaint(
           size: Size(size * 0.58, size * 0.58),
-          painter: _AviaryMarkPainter(),
+          painter: _AviaryMarkPainter(color: p.onGoldfinch),
         ),
       ),
     );
@@ -33,6 +29,10 @@ class AviaryLogoMark extends StatelessWidget {
 }
 
 class _AviaryMarkPainter extends CustomPainter {
+  const _AviaryMarkPainter({required this.color});
+
+  final Color color;
+
   @override
   void paint(Canvas canvas, Size size) {
     final scale = size.width / 24.0;
@@ -55,7 +55,7 @@ class _AviaryMarkPainter extends CustomPainter {
     mainPath.close();
 
     final paintMain = Paint()
-      ..color = Colors.white
+      ..color = color
       ..style = PaintingStyle.fill;
 
     canvas.drawPath(mainPath, paintMain);
@@ -82,61 +82,41 @@ class _AviaryMarkPainter extends CustomPainter {
     accentPath.close();
 
     final paintAccent = Paint()
-      ..color = const Color(0xFFE0E7FF)
+      ..color = color.withValues(alpha: 0.72)
       ..style = PaintingStyle.fill;
 
     canvas.drawPath(accentPath, paintAccent);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _AviaryMarkPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class AviaryBrandLockup extends StatelessWidget {
-  const AviaryBrandLockup({this.markSize = 40, this.onTap, super.key});
+  const AviaryBrandLockup({this.markSize = 32, this.onTap, super.key});
 
   final double markSize;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final p = context.palette;
 
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        AviaryLogoMark(size: markSize, borderRadius: markSize * 0.28),
-        const SizedBox(width: 12),
+        AviaryLogoMark(size: markSize, borderRadius: markSize * 0.25),
+        const SizedBox(width: 10),
         Text(
           'Aviary',
           style: TextStyle(
-            fontSize: markSize * 0.55,
-            fontWeight: FontWeight.bold,
-            letterSpacing: -0.5,
-            color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E1B4B) : const Color(0xFFEEF2FF),
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(
-              color: isDark
-                  ? const Color(0xFF3730A3).withValues(alpha: 0.6)
-                  : const Color(0xFFC7D2FE),
-            ),
-          ),
-          child: Text(
-            'REGISTRY',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.0,
-              color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
-            ),
+            fontFamily: kUiFontFamily,
+            fontSize: markSize * 0.56,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+            color: p.ink,
           ),
         ),
       ],

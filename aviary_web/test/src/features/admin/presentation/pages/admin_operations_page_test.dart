@@ -207,7 +207,7 @@ void main() {
 
       // Verify Metric Cards
       expect(find.text('PENDING APPROVALS'), findsOneWidget);
-      expect(find.text('3'), findsNWidgets(2)); // Metric card + TopHeader badge
+      expect(find.text('3'), findsOneWidget);
       expect(find.text('Requires admin review'), findsOneWidget);
 
       expect(find.text('ACTIVE CLIENT SUBSCRIPTIONS'), findsOneWidget);

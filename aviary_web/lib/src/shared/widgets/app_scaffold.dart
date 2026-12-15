@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_session.dart';
 import '../../core/theme/aviary_theme.dart';
-import 'master_footer.dart';
 import 'top_header.dart';
 
 class AppScaffold extends StatelessWidget {
@@ -11,7 +10,7 @@ class AppScaffold extends StatelessWidget {
     required this.searchQuery,
     required this.onSearch,
     required this.body,
-    this.showFooter = true,
+    this.showFooter = false,
     super.key,
   });
 
@@ -19,15 +18,17 @@ class AppScaffold extends StatelessWidget {
   final String? searchQuery;
   final ValueChanged<String> onSearch;
   final Widget body;
+
+  /// Retained for caller compatibility; footer is omitted in the field-register
+  /// shell.
   final bool showFooter;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AviaryColors.darkCanvas : AviaryColors.lightCanvas;
+    final p = context.palette;
 
     return Scaffold(
-      backgroundColor: canvas,
+      backgroundColor: p.paper,
       body: Column(
         children: [
           TopHeader(
@@ -36,7 +37,6 @@ class AppScaffold extends StatelessWidget {
             onSearch: onSearch,
           ),
           Expanded(child: body),
-          if (showFooter) const MasterFooter(),
         ],
       ),
     );
