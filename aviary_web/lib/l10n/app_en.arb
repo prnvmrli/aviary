@@ -85,5 +85,105 @@
   "package": "package",
   "version": "version",
   "timestamp": "timestamp",
-  "ip": "ip"
+  "ip": "ip",
+  "packagesNav": "Packages",
+  "tokensNav": "Tokens",
+  "openMenu": "Open menu",
+  "closeMenu": "Close menu",
+  "packagesSubtitle": "Everything in this registry. Pull a package with dart pub once your access is active.",
+  "filterAll": "All {count}",
+  "@filterAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filterMyAccess": "My access {count}",
+  "@filterMyAccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filterCanRequest": "Can request {count}",
+  "@filterCanRequest": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sortedByLastUpdated": "Sorted by last updated",
+  "columnPackage": "Package",
+  "columnLatest": "Latest",
+  "columnUpdated": "Updated",
+  "columnYourAccess": "Your access",
+  "accessActive": "Active",
+  "accessRequested": "Requested",
+  "requestAccess": "Request access",
+  "allPackages": "All packages",
+  "installHeading": "Install",
+  "copyCommand": "Copy command",
+  "copy": "Copy",
+  "copied": "Copied",
+  "tabReadme": "Readme",
+  "tabVersionsCount": "Versions {count}",
+  "@tabVersionsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tabChangelog": "Changelog",
+  "dartSdkLabel": "Dart SDK",
+  "licenceLabel": "Licence",
+  "uploadedByLabel": "Uploaded by",
+  "requestsWaitingCount": "{count, plural, =1{1 request waiting} other{{count} requests waiting}}",
+  "@requestsWaitingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activeSubscriptionsCount": "{count, plural, =1{1 active subscription} other{{count} active subscriptions}}",
+  "@activeSubscriptionsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accessRequestsHeading": "Access requests",
+  "approve": "Approve",
+  "approving": "Approving",
+  "decline": "Decline",
+  "visibilityHeading": "Who can see each package",
+  "visibilitySubtitle": "Catalog packages are listed for customers. Dependency packages resolve for dart pub but stay unlisted. Internal packages are for your team's tokens only.",
+  "columnVisibility": "Visibility",
+  "tierCatalog": "Catalog",
+  "tierDependency": "Dependency",
+  "tierInternal": "Internal",
+  "tokensSubtitle": "Tokens let dart pub and CI download packages. Each token has the access of the person it belongs to.",
+  "issueTokenHeading": "Issue a token",
+  "tokenNameLabel": "Name",
+  "belongsToLabel": "Belongs to",
+  "expiresLabel": "Expires",
+  "issueTokenCta": "Issue token",
+  "issueAnother": "Issue another",
+  "copyToken": "Copy token",
+  "tokenShownOnceWarning": "Copy this token now. It won't be shown again.",
+  "columnName": "Name",
+  "columnLastUsed": "Last used",
+  "columnExpires": "Expires",
+  "never": "Never",
+  "signInToAviary": "Sign in to Aviary",
+  "signInSubtitle": "Use the account your registry admin set up for you.",
+  "emailLabel": "Email",
+  "passwordLabel": "Password",
+  "signInCta": "Sign in",
+  "signInHelp": "Forgot your password or need an account? Ask your registry admin."
 }

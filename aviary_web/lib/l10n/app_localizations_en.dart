@@ -162,4 +162,208 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ip => 'ip';
+
+  @override
+  String get packagesNav => 'Packages';
+
+  @override
+  String get tokensNav => 'Tokens';
+
+  @override
+  String get openMenu => 'Open menu';
+
+  @override
+  String get closeMenu => 'Close menu';
+
+  @override
+  String get packagesSubtitle =>
+      'Everything in this registry. Pull a package with dart pub once your access is active.';
+
+  @override
+  String filterAll(int count) {
+    return 'All $count';
+  }
+
+  @override
+  String filterMyAccess(int count) {
+    return 'My access $count';
+  }
+
+  @override
+  String filterCanRequest(int count) {
+    return 'Can request $count';
+  }
+
+  @override
+  String get sortedByLastUpdated => 'Sorted by last updated';
+
+  @override
+  String get columnPackage => 'Package';
+
+  @override
+  String get columnLatest => 'Latest';
+
+  @override
+  String get columnUpdated => 'Updated';
+
+  @override
+  String get columnYourAccess => 'Your access';
+
+  @override
+  String get accessActive => 'Active';
+
+  @override
+  String get accessRequested => 'Requested';
+
+  @override
+  String get requestAccess => 'Request access';
+
+  @override
+  String get allPackages => 'All packages';
+
+  @override
+  String get installHeading => 'Install';
+
+  @override
+  String get copyCommand => 'Copy command';
+
+  @override
+  String get copy => 'Copy';
+
+  @override
+  String get copied => 'Copied';
+
+  @override
+  String get tabReadme => 'Readme';
+
+  @override
+  String tabVersionsCount(int count) {
+    return 'Versions $count';
+  }
+
+  @override
+  String get tabChangelog => 'Changelog';
+
+  @override
+  String get dartSdkLabel => 'Dart SDK';
+
+  @override
+  String get licenceLabel => 'Licence';
+
+  @override
+  String get uploadedByLabel => 'Uploaded by';
+
+  @override
+  String requestsWaitingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count requests waiting',
+      one: '1 request waiting',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String activeSubscriptionsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count active subscriptions',
+      one: '1 active subscription',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get accessRequestsHeading => 'Access requests';
+
+  @override
+  String get approve => 'Approve';
+
+  @override
+  String get approving => 'Approving';
+
+  @override
+  String get decline => 'Decline';
+
+  @override
+  String get visibilityHeading => 'Who can see each package';
+
+  @override
+  String get visibilitySubtitle =>
+      'Catalog packages are listed for customers. Dependency packages resolve for dart pub but stay unlisted. Internal packages are for your team\'s tokens only.';
+
+  @override
+  String get columnVisibility => 'Visibility';
+
+  @override
+  String get tierCatalog => 'Catalog';
+
+  @override
+  String get tierDependency => 'Dependency';
+
+  @override
+  String get tierInternal => 'Internal';
+
+  @override
+  String get tokensSubtitle =>
+      'Tokens let dart pub and CI download packages. Each token has the access of the person it belongs to.';
+
+  @override
+  String get issueTokenHeading => 'Issue a token';
+
+  @override
+  String get tokenNameLabel => 'Name';
+
+  @override
+  String get belongsToLabel => 'Belongs to';
+
+  @override
+  String get expiresLabel => 'Expires';
+
+  @override
+  String get issueTokenCta => 'Issue token';
+
+  @override
+  String get issueAnother => 'Issue another';
+
+  @override
+  String get copyToken => 'Copy token';
+
+  @override
+  String get tokenShownOnceWarning =>
+      'Copy this token now. It won\'t be shown again.';
+
+  @override
+  String get columnName => 'Name';
+
+  @override
+  String get columnLastUsed => 'Last used';
+
+  @override
+  String get columnExpires => 'Expires';
+
+  @override
+  String get never => 'Never';
+
+  @override
+  String get signInToAviary => 'Sign in to Aviary';
+
+  @override
+  String get signInSubtitle =>
+      'Use the account your registry admin set up for you.';
+
+  @override
+  String get emailLabel => 'Email';
+
+  @override
+  String get passwordLabel => 'Password';
+
+  @override
+  String get signInCta => 'Sign in';
+
+  @override
+  String get signInHelp =>
+      'Forgot your password or need an account? Ask your registry admin.';
 }

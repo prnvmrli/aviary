@@ -363,6 +363,354 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'ip'**
   String get ip;
+
+  /// No description provided for @packagesNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Packages'**
+  String get packagesNav;
+
+  /// No description provided for @tokensNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens'**
+  String get tokensNav;
+
+  /// No description provided for @openMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Open menu'**
+  String get openMenu;
+
+  /// No description provided for @closeMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Close menu'**
+  String get closeMenu;
+
+  /// No description provided for @packagesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything in this registry. Pull a package with dart pub once your access is active.'**
+  String get packagesSubtitle;
+
+  /// No description provided for @filterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All {count}'**
+  String filterAll(int count);
+
+  /// No description provided for @filterMyAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'My access {count}'**
+  String filterMyAccess(int count);
+
+  /// No description provided for @filterCanRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Can request {count}'**
+  String filterCanRequest(int count);
+
+  /// No description provided for @sortedByLastUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted by last updated'**
+  String get sortedByLastUpdated;
+
+  /// No description provided for @columnPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'Package'**
+  String get columnPackage;
+
+  /// No description provided for @columnLatest.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest'**
+  String get columnLatest;
+
+  /// No description provided for @columnUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated'**
+  String get columnUpdated;
+
+  /// No description provided for @columnYourAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Your access'**
+  String get columnYourAccess;
+
+  /// No description provided for @accessActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get accessActive;
+
+  /// No description provided for @accessRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested'**
+  String get accessRequested;
+
+  /// No description provided for @requestAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Request access'**
+  String get requestAccess;
+
+  /// No description provided for @allPackages.
+  ///
+  /// In en, this message translates to:
+  /// **'All packages'**
+  String get allPackages;
+
+  /// No description provided for @installHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Install'**
+  String get installHeading;
+
+  /// No description provided for @copyCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy command'**
+  String get copyCommand;
+
+  /// No description provided for @copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copy;
+
+  /// No description provided for @copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get copied;
+
+  /// No description provided for @tabReadme.
+  ///
+  /// In en, this message translates to:
+  /// **'Readme'**
+  String get tabReadme;
+
+  /// No description provided for @tabVersionsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Versions {count}'**
+  String tabVersionsCount(int count);
+
+  /// No description provided for @tabChangelog.
+  ///
+  /// In en, this message translates to:
+  /// **'Changelog'**
+  String get tabChangelog;
+
+  /// No description provided for @dartSdkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Dart SDK'**
+  String get dartSdkLabel;
+
+  /// No description provided for @licenceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Licence'**
+  String get licenceLabel;
+
+  /// No description provided for @uploadedByLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded by'**
+  String get uploadedByLabel;
+
+  /// No description provided for @requestsWaitingCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 request waiting} other{{count} requests waiting}}'**
+  String requestsWaitingCount(int count);
+
+  /// No description provided for @activeSubscriptionsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 active subscription} other{{count} active subscriptions}}'**
+  String activeSubscriptionsCount(int count);
+
+  /// No description provided for @accessRequestsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Access requests'**
+  String get accessRequestsHeading;
+
+  /// No description provided for @approve.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get approve;
+
+  /// No description provided for @approving.
+  ///
+  /// In en, this message translates to:
+  /// **'Approving'**
+  String get approving;
+
+  /// No description provided for @decline.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
+  String get decline;
+
+  /// No description provided for @visibilityHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Who can see each package'**
+  String get visibilityHeading;
+
+  /// No description provided for @visibilitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Catalog packages are listed for customers. Dependency packages resolve for dart pub but stay unlisted. Internal packages are for your team\'s tokens only.'**
+  String get visibilitySubtitle;
+
+  /// No description provided for @columnVisibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Visibility'**
+  String get columnVisibility;
+
+  /// No description provided for @tierCatalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Catalog'**
+  String get tierCatalog;
+
+  /// No description provided for @tierDependency.
+  ///
+  /// In en, this message translates to:
+  /// **'Dependency'**
+  String get tierDependency;
+
+  /// No description provided for @tierInternal.
+  ///
+  /// In en, this message translates to:
+  /// **'Internal'**
+  String get tierInternal;
+
+  /// No description provided for @tokensSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens let dart pub and CI download packages. Each token has the access of the person it belongs to.'**
+  String get tokensSubtitle;
+
+  /// No description provided for @issueTokenHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Issue a token'**
+  String get issueTokenHeading;
+
+  /// No description provided for @tokenNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get tokenNameLabel;
+
+  /// No description provided for @belongsToLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Belongs to'**
+  String get belongsToLabel;
+
+  /// No description provided for @expiresLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires'**
+  String get expiresLabel;
+
+  /// No description provided for @issueTokenCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Issue token'**
+  String get issueTokenCta;
+
+  /// No description provided for @issueAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Issue another'**
+  String get issueAnother;
+
+  /// No description provided for @copyToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy token'**
+  String get copyToken;
+
+  /// No description provided for @tokenShownOnceWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy this token now. It won\'t be shown again.'**
+  String get tokenShownOnceWarning;
+
+  /// No description provided for @columnName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get columnName;
+
+  /// No description provided for @columnLastUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Last used'**
+  String get columnLastUsed;
+
+  /// No description provided for @columnExpires.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires'**
+  String get columnExpires;
+
+  /// No description provided for @never.
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get never;
+
+  /// No description provided for @signInToAviary.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Aviary'**
+  String get signInToAviary;
+
+  /// No description provided for @signInSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the account your registry admin set up for you.'**
+  String get signInSubtitle;
+
+  /// No description provided for @emailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get emailLabel;
+
+  /// No description provided for @passwordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get passwordLabel;
+
+  /// No description provided for @signInCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get signInCta;
+
+  /// No description provided for @signInHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot your password or need an account? Ask your registry admin.'**
+  String get signInHelp;
 }
 
 class _AppLocalizationsDelegate
