@@ -1,11 +1,16 @@
+import 'package:aviary_api/models.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:aviary_api/models.dart';
 
 import '../../../../core/auth/auth_session.dart';
 import '../../../../core/theme/aviary_theme.dart';
+import '../../../../l10n/app_localizations_ext.dart';
 import '../../../../shared/widgets/app_scaffold.dart';
+import '../../../../shared/widgets/aviary_button.dart';
+import '../../../../shared/widgets/register_row.dart';
 import '../../../packages/data/packages_repository.dart';
 import '../../data/admin_models.dart';
 import '../../data/admin_repository.dart';
@@ -27,7 +32,19 @@ class AdminOperationsPage extends StatefulWidget {
   State<AdminOperationsPage> createState() => _AdminOperationsPageState();
 }
 
+class _DisplayRequest {
+  const _DisplayRequest({required this.request, this.exiting = false});
+
+  final AdminAccessRequest request;
+  final bool exiting;
+}
+
 class _AdminOperationsPageState extends State<AdminOperationsPage> {
+  final Map<int, String> _selectedTiers = {};
+  final Map<int, int> _selectedDurations = {};
+  final Set<int> _pendingExitIds = {};
+  List<_DisplayRequest> _displayRequests = [];
+
   void _search(BuildContext context, String value) {
     final query = value.trim();
     if (query.isEmpty) {
@@ -37,1393 +54,683 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     context.go('/packages?q=${Uri.encodeQueryComponent(query)}');
   }
 
-  void _showApproveDialog(
-    BuildContext context,
-    AdminAccessRequest request,
-    AdminOperationsCubit cubit,
-  ) {
-    String selectedTier = 'enterprise';
-    int durationDays = 365;
+  void _syncRequests(List<AdminAccessRequest> incoming) {
+    final incomingById = {for (final r in incoming) r.id: r};
+    final updated = <_DisplayRequest>[];
 
-    showDialog<void>(
-      context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text('Approve Access: ${request.packageName}'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Grant ${request.userEmail} commercial access to ${request.packageName}.',
-                    style: const TextStyle(fontSize: 13.5),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Entitlement Tier',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedTier,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'enterprise',
-                        child: Text('Enterprise (All Features)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'growth',
-                        child: Text('Growth Tier'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'starter',
-                        child: Text('Starter / Evaluation'),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setDialogState(() => selectedTier = val);
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'License Duration',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<int>(
-                    initialValue: durationDays,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 30, child: Text('30 Days (PoC)')),
-                      DropdownMenuItem(
-                        value: 90,
-                        child: Text('90 Days (Quarterly)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 365,
-                        child: Text('12 Months (Annual)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 730,
-                        child: Text('24 Months (Multi-Year)'),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setDialogState(() => durationDays = val);
-                      }
-                    },
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () async {
-                    Navigator.of(dialogCtx).pop();
-                    final success = await cubit.approveRequest(
-                      request.id,
-                      tier: selectedTier,
-                      durationDays: durationDays,
-                    );
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            success
-                                ? 'Approved access for ${request.packageName}'
-                                : 'Failed to approve request',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AviaryColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: const Text('Confirm Approval'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
+    for (final existing in _displayRequests) {
+      final id = existing.request.id;
+      final fresh = incomingById.remove(id);
+      if (fresh != null) {
+        updated.add(_DisplayRequest(request: fresh));
+      } else if (existing.exiting || _pendingExitIds.remove(id)) {
+        updated.add(_DisplayRequest(request: existing.request, exiting: true));
+      }
+    }
+
+    for (final fresh in incomingById.values) {
+      updated.add(_DisplayRequest(request: fresh));
+    }
+
+    _displayRequests = updated;
   }
 
-  void _showConfigureTierDialog(
-    BuildContext context,
-    ListApiPackage pkg,
-    AdminOperationsCubit cubit,
-  ) {
-    String selectedVisibility = pkg.visibility;
+  void _removeExitedRequest(int id) {
+    if (!mounted) return;
+    setState(() {
+      _displayRequests = _displayRequests
+          .where((item) => item.request.id != id)
+          .toList();
+      _selectedTiers.remove(id);
+      _selectedDurations.remove(id);
+    });
+  }
 
-    showDialog<void>(
-      context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text('Configure Tier: ${pkg.name}'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Control package discovery and download resolution permissions.',
-                    style: TextStyle(fontSize: 13.5),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Distribution Tier',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedVisibility,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'catalog',
-                        child: Text('Catalog & Dependency (Portal Visible)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'dependency',
-                        child: Text('Dependency Only (Transitive Only)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'internal',
-                        child: Text('Internal Only (Internal Devs Only)'),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setDialogState(() => selectedVisibility = val);
-                      }
-                    },
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () async {
-                    Navigator.of(dialogCtx).pop();
-                    final success = await cubit.updatePackageTier(
-                      pkg.name,
-                      selectedVisibility,
-                    );
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            success
-                                ? 'Updated ${pkg.name} visibility to $selectedVisibility'
-                                : 'Failed to update visibility',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AviaryColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: const Text('Save Tier'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+  Future<void> _handleApprove(
+    BuildContext context,
+    AdminOperationsCubit cubit,
+    AdminAccessRequest request,
+  ) async {
+    final tier = _selectedTiers[request.id] ?? 'enterprise';
+    final durationDays = _selectedDurations[request.id] ?? 365;
+    _pendingExitIds.add(request.id);
+    final success = await cubit.approveRequest(
+      request.id,
+      tier: tier,
+      durationDays: durationDays,
     );
+    if (!success) {
+      _pendingExitIds.remove(request.id);
+    }
+    if (!context.mounted) return;
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            cubit.state.errorMessage ?? 'Failed to approve access request.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleDecline(
+    BuildContext context,
+    AdminOperationsCubit cubit,
+    AdminAccessRequest request,
+  ) async {
+    _pendingExitIds.add(request.id);
+    final success = await cubit.declineRequest(request.id);
+    if (!success) {
+      _pendingExitIds.remove(request.id);
+    }
+    if (!context.mounted) return;
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            cubit.state.errorMessage ?? 'Failed to decline access request.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleVisibilityChange(
+    BuildContext context,
+    AdminOperationsCubit cubit,
+    ListApiPackage pkg,
+    String visibility,
+  ) async {
+    if (pkg.visibility == visibility) return;
+    final success = await cubit.updatePackageTier(pkg.name, visibility);
+    if (!context.mounted) return;
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            cubit.state.errorMessage ?? 'Failed to update package visibility.',
+          ),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return BlocProvider(
       create: (_) => AdminOperationsCubit(
         adminRepository: widget.adminRepository,
         packagesRepository: widget.packagesRepository,
       )..load(),
-      child: AppScaffold(
-        authSession: widget.authSession,
-        searchQuery: null,
-        onSearch: (value) => _search(context, value),
-        body: BlocBuilder<AdminOperationsCubit, AdminOperationsState>(
-          builder: (context, state) {
-            final cubit = context.read<AdminOperationsCubit>();
+      child: BlocConsumer<AdminOperationsCubit, AdminOperationsState>(
+        listener: (context, state) {
+          setState(() {
+            _syncRequests(state.filteredRequests);
+          });
+        },
+        builder: (context, state) {
+          final cubit = context.read<AdminOperationsCubit>();
+          final isCompact = MediaQuery.sizeOf(context).width < kCompactWidth;
+          final pendingCount = state.stats?.pendingApprovals;
 
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1280),
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 32,
-                  ),
-                  children: [
-                    _buildBreadcrumbs(context, isDark),
-                    const SizedBox(height: 12),
-                    _buildHeader(context, isDark),
-                    const SizedBox(height: 28),
-                    _buildMetricsGrid(context, state, isDark),
-                    const SizedBox(height: 32),
-                    _buildPendingRequestsSection(context, state, cubit, isDark),
-                    const SizedBox(height: 32),
-                    _buildPackageTiersSection(context, state, cubit, isDark),
-                    const SizedBox(height: 48),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBreadcrumbs(BuildContext context, bool isDark) {
-    final textSecondary = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
-
-    return Row(
-      children: [
-        InkWell(
-          onTap: () => context.go('/packages'),
-          child: Text(
-            'Home',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: textSecondary,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Text(
-            '/',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: textSecondary.withValues(alpha: 0.6),
-            ),
-          ),
-        ),
-        InkWell(
-          onTap: () => context.go('/admin'),
-          child: Text(
-            'Admin',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: textSecondary,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Text(
-            '/',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: textSecondary.withValues(alpha: 0.6),
-            ),
-          ),
-        ),
-        Text(
-          'Operations & Approvals',
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: AviaryColors.primary,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHeader(BuildContext context, bool isDark) {
-    final textPrimary = isDark
-        ? AviaryColors.darkTextPrimary
-        : AviaryColors.lightTextPrimary;
-    final textSecondary = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final cardBg = isDark ? AviaryColors.darkCard : AviaryColors.lightCard;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Admin Operations & Approvals',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: -0.5,
-                  color: textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Manage client subscriptions, package visibility tiers, and pending package access requests.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: textSecondary,
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 16),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            OutlinedButton.icon(
-              onPressed: () {
-                context.go('/tokens');
-              },
-              style: OutlinedButton.styleFrom(
-                minimumSize: Size.zero,
-                backgroundColor: cardBg,
-                foregroundColor: textPrimary,
-                side: BorderSide(color: border),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              icon: const Icon(Icons.receipt_long_outlined, size: 16),
-              label: const Text('Audit Logs', style: TextStyle(fontSize: 12.5)),
-            ),
-            const SizedBox(width: 10),
-            ElevatedButton.icon(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'All commercial registry policy rules are enforced active.',
-                    ),
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                minimumSize: Size.zero,
-                backgroundColor: AviaryColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              icon: const Icon(Icons.security_rounded, size: 16),
-              label: const Text(
-                'Policy Rules',
-                style: TextStyle(fontSize: 12.5),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMetricsGrid(
-    BuildContext context,
-    AdminOperationsState state,
-    bool isDark,
-  ) {
-    final pendingCount =
-        state.stats?.pendingApprovals ?? state.pendingRequests.length;
-    final activeCount = state.stats?.activeSubscriptions ?? 0;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isColumn = constraints.maxWidth < 800;
-
-        final card1 = _buildMetricCard(
-          title: 'PENDING APPROVALS',
-          value: '$pendingCount',
-          unit: 'requests',
-          icon: Icons.pending_actions_rounded,
-          iconColor: const Color(0xFFD97706),
-          iconBg: isDark
-              ? const Color(0xFF451A03).withValues(alpha: 0.5)
-              : const Color(0xFFFEF3C7),
-          badgeText: 'Requires admin review',
-          badgeColor: const Color(0xFFD97706),
-          subText: 'Pending client entitlement requests.',
-          isDark: isDark,
-          isAmberPulse: true,
-        );
-
-        final card2 = _buildMetricCard(
-          title: 'ACTIVE CLIENT SUBSCRIPTIONS',
-          value: '$activeCount',
-          unit: 'active',
-          icon: Icons.verified_user_rounded,
-          iconColor: AviaryColors.statusOperational,
-          iconBg: isDark
-              ? const Color(0xFF064E3B).withValues(alpha: 0.5)
-              : const Color(0xFFECFDF5),
-          badgeText: 'Across tenant organizations',
-          badgeColor: AviaryColors.statusOperational,
-          subText: '100% compliant token resolution.',
-          isDark: isDark,
-        );
-
-        if (isColumn) {
-          return Column(children: [card1, const SizedBox(height: 16), card2]);
-        }
-
-        return Row(
-          children: [
-            Expanded(child: card1),
-            const SizedBox(width: 16),
-            Expanded(child: card2),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildMetricCard({
-    required String title,
-    required String value,
-    required String unit,
-    required IconData icon,
-    required Color iconColor,
-    required Color iconBg,
-    required String badgeText,
-    required Color badgeColor,
-    required String subText,
-    required bool isDark,
-    bool isAmberPulse = false,
-  }) {
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final cardBg = isDark ? AviaryColors.darkCard : AviaryColors.lightCard;
-    final textPrimary = isDark
-        ? AviaryColors.darkTextPrimary
-        : AviaryColors.lightTextPrimary;
-    final textSecondary = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
-
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.8,
-                    color: textSecondary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, size: 20, color: iconColor),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: -0.5,
-                  color: textPrimary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  unit,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, color: textSecondary),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const Divider(height: 1),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: badgeColor.withValues(alpha: isDark ? 0.2 : 0.1),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: badgeColor.withValues(alpha: isDark ? 0.4 : 0.3),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: badgeColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    badgeText,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: badgeColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subText,
-            style: TextStyle(fontSize: 11.5, color: textSecondary, height: 1.3),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPendingRequestsSection(
-    BuildContext context,
-    AdminOperationsState state,
-    AdminOperationsCubit cubit,
-    bool isDark,
-  ) {
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final cardBg = isDark ? AviaryColors.darkCard : AviaryColors.lightCard;
-    final textPrimary = isDark
-        ? AviaryColors.darkTextPrimary
-        : AviaryColors.lightTextPrimary;
-    final textSecondary = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
-
-    final requests = state.filteredRequests;
-
-    return Container(
-      padding: const EdgeInsets.all(26),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isCompact = constraints.maxWidth < 650;
-
-              final titleGroup = Row(
-                children: [
-                  Text(
-                    'Pending Access Requests',
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -0.3,
-                      color: textPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(
-                        0xFFD97706,
-                      ).withValues(alpha: isDark ? 0.2 : 0.1),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: const Color(
-                          0xFFD97706,
-                        ).withValues(alpha: isDark ? 0.4 : 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFD97706),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${state.pendingRequests.length} Pending',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFD97706),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-
-              final controlsGroup = Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () => cubit.toggleSortOrder(),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: Size.zero,
-                      foregroundColor: textSecondary,
-                      side: BorderSide(color: border),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    icon: const Icon(Icons.sort_rounded, size: 14),
-                    label: Text(
-                      state.sortOldestFirst
-                          ? 'Sort: Oldest First'
-                          : 'Sort: Newest First',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
-              );
-
-              if (isCompact) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    titleGroup,
-                    const SizedBox(height: 12),
-                    controlsGroup,
-                  ],
-                );
-              }
-
-              return Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [titleGroup, controlsGroup],
-              );
-            },
-          ),
-          const SizedBox(height: 20),
-          if (requests.isEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF0F172A)
-                    : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: border),
-              ),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.check_circle_outline_rounded,
-                    size: 38,
-                    color: AviaryColors.statusOperational,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'All Access Requests Resolved',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Zero pending customer entitlement requests in queue.',
-                    style: TextStyle(fontSize: 12.5, color: textSecondary),
-                  ),
-                ],
-              ),
-            )
-          else
-            for (final req in requests) ...[
-              _buildRequestCard(context, req, cubit, isDark),
-              const SizedBox(height: 12),
-            ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRequestCard(
-    BuildContext context,
-    AdminAccessRequest req,
-    AdminOperationsCubit cubit,
-    bool isDark,
-  ) {
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final rowBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFFFFFFF);
-    final textPrimary = isDark
-        ? AviaryColors.darkTextPrimary
-        : AviaryColors.lightTextPrimary;
-    final textSecondary = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
-
-    final orgName = req.userEmail.contains('@')
-        ? req.userEmail.split('@').last.split('.').first.toUpperCase()
-        : 'ORGANIZATION';
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: rowBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: border),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isCompact = constraints.maxWidth < 750;
-
-          final details = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    req.packageName,
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: textPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: border),
-                    ),
-                    child: Text(
-                      'vlatest',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 11,
-                        color: textSecondary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AviaryColors.primary.withValues(
-                        alpha: isDark ? 0.2 : 0.08,
-                      ),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: AviaryColors.primary.withValues(
-                          alpha: isDark ? 0.4 : 0.2,
-                        ),
-                      ),
-                    ),
-                    child: Text(
-                      'Production Entitlement',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AviaryColors.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Text(
-                    orgName,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: textPrimary,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      '•',
-                      style: TextStyle(fontSize: 12, color: textSecondary),
-                    ),
-                  ),
-                  Text(
-                    'Requester: ',
-                    style: TextStyle(fontSize: 12, color: textSecondary),
-                  ),
-                  Text(
-                    req.userEmail,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: textPrimary,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      '•',
-                      style: TextStyle(fontSize: 12, color: textSecondary),
-                    ),
-                  ),
-                  Icon(Icons.schedule_rounded, size: 12, color: textSecondary),
-                  const SizedBox(width: 4),
-                  Text(
-                    _formatDate(req.createdAt),
-                    style: TextStyle(fontSize: 12, color: textSecondary),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF0B1329)
-                      : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: border),
-                ),
-                child: Row(
-                  children: [
-                    Text(
-                      'Reason note: ',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: textSecondary,
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        '"${req.notes ?? 'Standard commercial SDK licensing request for mobile checkout migration.'}"',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontStyle: FontStyle.italic,
-                          color: textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-
-          final actions = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ElevatedButton.icon(
-                onPressed: () => _showApproveDialog(context, req, cubit),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: Size.zero,
-                  backgroundColor: AviaryColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
-                label: const Text(
-                  'Approve Access',
-                  style: TextStyle(fontSize: 12.5),
-                ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final success = await cubit.declineRequest(req.id);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          success
-                              ? 'Declined request for ${req.packageName}'
-                              : 'Failed to decline request',
-                        ),
-                      ),
-                    );
-                  }
-                },
-                style: OutlinedButton.styleFrom(
-                  minimumSize: Size.zero,
-                  foregroundColor: textSecondary,
-                  side: BorderSide(color: border),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                icon: const Icon(Icons.close_rounded, size: 16),
-                label: const Text('Decline', style: TextStyle(fontSize: 12.5)),
-              ),
-            ],
-          );
-
-          if (isCompact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [details, const SizedBox(height: 14), actions],
-            );
-          }
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(child: details),
-              const SizedBox(width: 16),
-              actions,
-            ],
+          return AppScaffold(
+            authSession: widget.authSession,
+            searchQuery: null,
+            onSearch: (value) => _search(context, value),
+            pendingRequestsCount: pendingCount,
+            body: _buildBody(context, state, cubit, isCompact),
           );
         },
       ),
     );
   }
 
-  Widget _buildPackageTiersSection(
+  Widget _buildBody(
     BuildContext context,
     AdminOperationsState state,
     AdminOperationsCubit cubit,
-    bool isDark,
+    bool isCompact,
   ) {
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final cardBg = isDark ? AviaryColors.darkCard : AviaryColors.lightCard;
-    final textPrimary = isDark
-        ? AviaryColors.darkTextPrimary
-        : AviaryColors.lightTextPrimary;
-    final textSecondary = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
+    final p = context.palette;
 
-    return Container(
-      padding: const EdgeInsets.all(26),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+    if (state.status == AdminOperationsStatus.initial ||
+        (state.status == AdminOperationsStatus.loading &&
+            state.stats == null)) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (state.status == AdminOperationsStatus.failure && state.stats == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 36, color: p.rust),
+              const SizedBox(height: 12),
+              Text(
+                'Failed to load admin data',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (state.errorMessage != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  state.errorMessage!,
+                  style: Theme.of(context).textTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              const SizedBox(height: 16),
+              AviaryButton(label: 'Try again', onPressed: cubit.load),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompact ? 16 : 24,
+        vertical: isCompact ? 24 : 36,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildPageHeader(context, state, isCompact),
+              const SizedBox(height: 36),
+              _buildAccessRequestsSection(context, state, cubit, isCompact),
+              const SizedBox(height: 44),
+              _buildVisibilitySection(context, state, cubit, isCompact),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPageHeader(
+    BuildContext context,
+    AdminOperationsState state,
+    bool isCompact,
+  ) {
+    final l10n = context.l10n;
+    final p = context.palette;
+    final pendingCount =
+        state.stats?.pendingApprovals ?? state.pendingRequests.length;
+    final activeSubscriptions = state.stats?.activeSubscriptions ?? 0;
+    final totalPackages = state.stats?.totalPackages ?? state.packages.length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.admin,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: isCompact ? 24 : 36,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+            height: 1.15,
+            color: p.ink,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 24,
+          runSpacing: 6,
+          children: [
+            Text(
+              l10n.requestsWaitingCount(pendingCount),
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                height: 1.45,
+                color: p.ink,
+              ),
+            ),
+            Text(
+              l10n.activeSubscriptionsCount(activeSubscriptions),
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 15,
+                fontWeight: FontWeight.w400,
+                height: 1.45,
+                color: p.mossInk,
+              ),
+            ),
+            Text(
+              l10n.packageCount(totalPackages),
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 15,
+                fontWeight: FontWeight.w400,
+                height: 1.45,
+                color: p.mossInk,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAccessRequestsSection(
+    BuildContext context,
+    AdminOperationsState state,
+    AdminOperationsCubit cubit,
+    bool isCompact,
+  ) {
+    final l10n = context.l10n;
+    final p = context.palette;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.accessRequestsHeading,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            height: 1.35,
+            color: p.ink,
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (_displayRequests.isEmpty)
+          RegisterRow(
+            showTopRule: true,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 20),
+            child: Text(
+              'No pending access requests.',
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 15,
+                color: p.mossInk,
+              ),
+            ),
+          )
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < _displayRequests.length; i++)
+                _CollapsingRequestRow(
+                  key: ValueKey('req-${_displayRequests[i].request.id}'),
+                  exiting: _displayRequests[i].exiting,
+                  onExited: () =>
+                      _removeExitedRequest(_displayRequests[i].request.id),
+                  child: _buildRequestRow(
+                    context,
+                    _displayRequests[i].request,
+                    state,
+                    cubit,
+                    isCompact,
+                    showTopRule: i == 0,
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildRequestRow(
+    BuildContext context,
+    AdminAccessRequest request,
+    AdminOperationsState state,
+    AdminOperationsCubit cubit,
+    bool isCompact, {
+    required bool showTopRule,
+  }) {
+    final l10n = context.l10n;
+    final p = context.palette;
+    final isBusy = state.actionInProgressId == request.id;
+    final selectedTier = _selectedTiers[request.id] ?? 'enterprise';
+    final selectedDuration = _selectedDurations[request.id] ?? 365;
+
+    final textBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${request.userEmail} wants ${request.packageName}',
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            height: 1.35,
+            color: p.ink,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          _formatTimeAgo(request.createdAt),
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 13,
+            height: 1.45,
+            color: p.mossInk,
+          ),
+        ),
+        if (request.notes != null && request.notes!.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            '\u201C${request.notes!.trim()}\u201D',
+            style: TextStyle(
+              fontFamily: kUiFontFamily,
+              fontSize: 14,
+              height: 1.45,
+              color: p.ink,
+            ),
           ),
         ],
+      ],
+    );
+
+    final tierSelect = _InlineSelect<String>(
+      value: selectedTier,
+      options: const [
+        _SelectOption(value: 'enterprise', label: 'Enterprise'),
+        _SelectOption(value: 'growth', label: 'Growth'),
+        _SelectOption(value: 'starter', label: 'Starter'),
+      ],
+      enabled: !isBusy,
+      onChanged: (value) {
+        setState(() => _selectedTiers[request.id] = value);
+      },
+    );
+
+    final durationSelect = _InlineSelect<int>(
+      value: selectedDuration,
+      options: const [
+        _SelectOption(value: 30, label: '30 days'),
+        _SelectOption(value: 90, label: '90 days'),
+        _SelectOption(value: 365, label: '12 months'),
+        _SelectOption(value: 730, label: '24 months'),
+      ],
+      enabled: !isBusy,
+      onChanged: (value) {
+        setState(() => _selectedDurations[request.id] = value);
+      },
+    );
+
+    final approveButton = AviaryButton(
+      label: l10n.approve,
+      busyLabel: l10n.approving,
+      busy: isBusy,
+      expanded: isCompact,
+      onPressed: isBusy ? null : () => _handleApprove(context, cubit, request),
+    );
+
+    final declineButton = AviaryButton(
+      label: l10n.decline,
+      variant: AviaryButtonVariant.text,
+      foregroundColor: p.rust,
+      onPressed: isBusy ? null : () => _handleDecline(context, cubit, request),
+    );
+
+    return RegisterRow(
+      showTopRule: showTopRule,
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompact ? 0 : 4,
+        vertical: 18,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LayoutBuilder(
-            builder: (context, headerConstraints) {
-              final isCompact = headerConstraints.maxWidth < 750;
-              final titleGroup = Column(
+      child: isCompact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                textBlock,
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(child: tierSelect),
+                    const SizedBox(width: 12),
+                    Expanded(child: durationSelect),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(child: approveButton),
+                    const SizedBox(width: 12),
+                    declineButton,
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: textBlock),
+                const SizedBox(width: 24),
+                tierSelect,
+                const SizedBox(width: 8),
+                durationSelect,
+                const SizedBox(width: 12),
+                approveButton,
+                const SizedBox(width: 4),
+                declineButton,
+              ],
+            ),
+    );
+  }
+
+  Widget _buildVisibilitySection(
+    BuildContext context,
+    AdminOperationsState state,
+    AdminOperationsCubit cubit,
+    bool isCompact,
+  ) {
+    final l10n = context.l10n;
+    final p = context.palette;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.visibilityHeading,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            height: 1.35,
+            color: p.ink,
+          ),
+        ),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Text(
+            l10n.visibilitySubtitle,
+            style: TextStyle(
+              fontFamily: kUiFontFamily,
+              fontSize: 14,
+              height: 1.45,
+              color: p.mossInk,
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (!isCompact)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: p.rule),
+                bottom: BorderSide(color: p.rule),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: Text(
+                    l10n.columnPackage,
+                    style: TextStyle(
+                      fontFamily: kUiFontFamily,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: p.mossInk,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 140,
+                  child: Text(
+                    l10n.columnLatest,
+                    style: TextStyle(
+                      fontFamily: kUiFontFamily,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: p.mossInk,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 160,
+                  child: Text(
+                    l10n.columnVisibility,
+                    style: TextStyle(
+                      fontFamily: kUiFontFamily,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: p.mossInk,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (state.packages.isEmpty)
+          RegisterRow(
+            showTopRule: isCompact,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 20),
+            child: Text(
+              'No packages yet.',
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 15,
+                color: p.mossInk,
+              ),
+            ),
+          )
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < state.packages.length; i++)
+                _buildPackageVisibilityRow(
+                  context,
+                  state.packages[i],
+                  cubit,
+                  isCompact,
+                  showTopRule: isCompact && i == 0,
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildPackageVisibilityRow(
+    BuildContext context,
+    ListApiPackage pkg,
+    AdminOperationsCubit cubit,
+    bool isCompact, {
+    required bool showTopRule,
+  }) {
+    final l10n = context.l10n;
+    final p = context.palette;
+    final currentVisibility =
+        (pkg.visibility == 'dependency' || pkg.visibility == 'internal')
+        ? pkg.visibility
+        : 'catalog';
+
+    final visibilitySelect = _InlineSelect<String>(
+      value: currentVisibility,
+      options: [
+        _SelectOption(value: 'catalog', label: l10n.tierCatalog),
+        _SelectOption(value: 'dependency', label: l10n.tierDependency),
+        _SelectOption(value: 'internal', label: l10n.tierInternal),
+      ],
+      onChanged: (value) => _handleVisibilityChange(context, cubit, pkg, value),
+    );
+
+    if (isCompact) {
+      return RegisterRow(
+        showTopRule: showTopRule,
+        padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Package Distribution Tiers',
+                    pkg.name,
                     style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -0.3,
-                      color: textPrimary,
+                      fontFamily: kUiFontFamily,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: p.ink,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Control how packages are exposed across the client portal and resolution pipeline.',
-                    style: TextStyle(fontSize: 12.5, color: textSecondary),
+                    pkg.latest,
+                    style: TextStyle(
+                      fontFamily: kMonoFontFamily,
+                      fontSize: 13,
+                      color: p.mossInk,
+                    ),
                   ),
                 ],
-              );
-              final actionButton = TextButton.icon(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'To register a new package, publish via dart pub publish.',
-                      ),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.add_circle_outline_rounded, size: 16),
-                label: const Text(
-                  'Configure New Package Tier',
-                  style: TextStyle(fontSize: 12.5),
-                ),
-              );
-
-              if (isCompact) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    titleGroup,
-                    const SizedBox(height: 12),
-                    actionButton,
-                  ],
-                );
-              }
-
-              return Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(child: titleGroup),
-                  const SizedBox(width: 16),
-                  actionButton,
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 20),
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: border),
-            ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 800),
-                child: DataTable(
-                  headingRowColor: WidgetStateProperty.all(
-                    isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                  ),
-                  horizontalMargin: 16,
-                  columnSpacing: 24,
-                  columns: const [
-                    DataColumn(
-                      label: Text(
-                        'PACKAGE NAME',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'DISTRIBUTION TIER',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'RESOLUTION SCOPE',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'LAST PUBLISHED',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'STATUS',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'ACTIONS',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                  rows: state.packages.map((pkg) {
-                    final tierLabel = pkg.visibility == 'catalog'
-                        ? 'Catalog & Dependency'
-                        : pkg.visibility == 'dependency'
-                        ? 'Dependency Only'
-                        : 'Internal Only';
-
-                    final tierColor = pkg.visibility == 'catalog'
-                        ? AviaryColors.primary
-                        : pkg.visibility == 'dependency'
-                        ? const Color(0xFF475569)
-                        : const Color(0xFF7C3AED);
-
-                    final scopeDesc = pkg.visibility == 'catalog'
-                        ? 'Visible in portal, resolvable via pub get'
-                        : pkg.visibility == 'dependency'
-                        ? 'Hidden from browse, transitive dependency only'
-                        : 'Strictly internal developer tokens only';
-
-                    return DataRow(
-                      cells: [
-                        DataCell(
-                          Row(
-                            children: [
-                              Icon(
-                                pkg.visibility == 'internal'
-                                    ? Icons.lock_outline_rounded
-                                    : Icons.inventory_2_outlined,
-                                size: 16,
-                                color: tierColor,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                pkg.name,
-                                style: TextStyle(
-                                  fontFamily: 'JetBrains Mono',
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        DataCell(
-                          InkWell(
-                            onTap: () =>
-                                _showConfigureTierDialog(context, pkg, cubit),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tierColor.withValues(
-                                  alpha: isDark ? 0.2 : 0.08,
-                                ),
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(
-                                  color: tierColor.withValues(
-                                    alpha: isDark ? 0.4 : 0.2,
-                                  ),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    tierLabel,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: tierColor,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    Icons.arrow_drop_down,
-                                    size: 14,
-                                    color: tierColor,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          Text(
-                            scopeDesc,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: textSecondary,
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          Text(
-                            _formatDate(pkg.updatedAt),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: textSecondary,
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          Row(
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: const BoxDecoration(
-                                  color: AviaryColors.statusOperational,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Text(
-                                'Active',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: AviaryColors.statusOperational,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        DataCell(
-                          OutlinedButton(
-                            onPressed: () =>
-                                _showConfigureTierDialog(context, pkg, cubit),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: Size.zero,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              side: BorderSide(color: border),
-                            ),
-                            child: const Text(
-                              'Configure',
-                              style: TextStyle(fontSize: 11.5),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  }).toList(),
-                ),
               ),
+            ),
+            const SizedBox(width: 12),
+            visibilitySelect,
+          ],
+        ),
+      );
+    }
+
+    return RegisterRow(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 5,
+            child: Text(
+              pkg.name,
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: p.ink,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 140,
+            child: Text(
+              pkg.latest,
+              style: TextStyle(
+                fontFamily: kMonoFontFamily,
+                fontSize: 13,
+                color: p.ink,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 160,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: visibilitySelect,
             ),
           ),
         ],
@@ -1431,12 +738,406 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     );
   }
 
-  String _formatDate(DateTime date) {
-    final diff = DateTime.now().toUtc().difference(date.toUtc());
-    if (diff.inDays > 30) return '${(diff.inDays / 30).floor()} mo ago';
-    if (diff.inDays > 0) return '${diff.inDays} d ago';
-    if (diff.inHours > 0) return '${diff.inHours} h ago';
-    if (diff.inMinutes > 0) return '${diff.inMinutes} m ago';
-    return 'just now';
+  String _formatTimeAgo(DateTime dt) {
+    final diff = DateTime.now().toUtc().difference(dt.toUtc());
+    if (diff.inMinutes < 1) return 'just now';
+    if (diff.inHours < 1) {
+      final m = diff.inMinutes;
+      return m == 1 ? '1 minute ago' : '$m minutes ago';
+    }
+    if (diff.inDays < 1) {
+      final h = diff.inHours;
+      return h == 1 ? '1 hour ago' : '$h hours ago';
+    }
+    if (diff.inDays == 1) return 'yesterday';
+    if (diff.inDays < 30) return '${diff.inDays} days ago';
+    final months = diff.inDays ~/ 30;
+    return months == 1 ? '1 month ago' : '$months months ago';
+  }
+}
+
+/// Fades and collapses an approved/declined request row over 200ms.
+/// When reduced motion is enabled, keeps the fade and drops the size collapse.
+class _CollapsingRequestRow extends StatefulWidget {
+  const _CollapsingRequestRow({
+    super.key,
+    required this.exiting,
+    required this.onExited,
+    required this.child,
+  });
+
+  final bool exiting;
+  final VoidCallback onExited;
+  final Widget child;
+
+  @override
+  State<_CollapsingRequestRow> createState() => _CollapsingRequestRowState();
+}
+
+class _CollapsingRequestRowState extends State<_CollapsingRequestRow>
+    with SingleTickerProviderStateMixin {
+  static const _duration = Duration(milliseconds: 200);
+  static const _curve = Cubic(0.23, 1, 0.32, 1);
+
+  late final AnimationController _controller;
+  late final Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: _duration,
+      value: widget.exiting ? 0.0 : 1.0,
+    );
+    _animation = CurvedAnimation(parent: _controller, curve: _curve);
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed) {
+        widget.onExited();
+      }
+    });
+    if (widget.exiting) {
+      _controller.reverse(from: 1.0);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _CollapsingRequestRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.exiting && widget.exiting) {
+      _controller.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final faded = FadeTransition(opacity: _animation, child: widget.child);
+    if (disableAnimations) {
+      return faded;
+    }
+    return SizeTransition(
+      sizeFactor: _animation,
+      alignment: Alignment.topCenter,
+      child: faded,
+    );
+  }
+}
+
+class _SelectOption<T> {
+  const _SelectOption({required this.value, required this.label});
+
+  final T value;
+  final String label;
+}
+
+/// Inline select trigger with a 180ms ease-out floating menu from the trigger.
+class _InlineSelect<T> extends StatefulWidget {
+  const _InlineSelect({
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final T value;
+  final List<_SelectOption<T>> options;
+  final ValueChanged<T> onChanged;
+  final bool enabled;
+
+  @override
+  State<_InlineSelect<T>> createState() => _InlineSelectState<T>();
+}
+
+class _InlineSelectState<T> extends State<_InlineSelect<T>>
+    with SingleTickerProviderStateMixin {
+  static const _menuDuration = Duration(milliseconds: 180);
+  static const _menuCurve = Cubic(0.23, 1, 0.32, 1);
+
+  final LayerLink _layerLink = LayerLink();
+  final OverlayPortalController _portalController = OverlayPortalController();
+
+  late final AnimationController _menuController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<double> _scaleAnimation;
+
+  bool _hovered = false;
+  bool _focused = false;
+  bool _isOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _menuController = AnimationController(vsync: this, duration: _menuDuration);
+    _fadeAnimation = CurvedAnimation(
+      parent: _menuController,
+      curve: _menuCurve,
+    );
+    _scaleAnimation = Tween<double>(
+      begin: 0.97,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _menuController, curve: _menuCurve));
+  }
+
+  @override
+  void dispose() {
+    _menuController.dispose();
+    super.dispose();
+  }
+
+  void _openMenu() {
+    if (!widget.enabled || _isOpen) return;
+    setState(() => _isOpen = true);
+    _portalController.show();
+    _menuController.forward(from: 0);
+  }
+
+  Future<void> _closeMenu() async {
+    if (!_isOpen) return;
+    await _menuController.reverse();
+    if (!mounted) return;
+    _portalController.hide();
+    setState(() => _isOpen = false);
+  }
+
+  String get _selectedLabel {
+    for (final opt in widget.options) {
+      if (opt.value == widget.value) return opt.label;
+    }
+    return widget.options.first.label;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: OverlayPortal(
+        controller: _portalController,
+        overlayChildBuilder: (overlayContext) {
+          final menuCard = Material(
+            color: Colors.transparent,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 140, maxWidth: 220),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              decoration: BoxDecoration(
+                color: p.leaf,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: p.rule),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.10),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final opt in widget.options)
+                      _MenuOptionTile(
+                        label: opt.label,
+                        selected: opt.value == widget.value,
+                        onTap: () {
+                          _closeMenu();
+                          widget.onChanged(opt.value);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+
+          final animatedMenu = disableAnimations
+              ? FadeTransition(opacity: _fadeAnimation, child: menuCard)
+              : FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: ScaleTransition(
+                    scale: _scaleAnimation,
+                    alignment: Alignment.topLeft,
+                    child: menuCard,
+                  ),
+                );
+
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _closeMenu,
+                ),
+              ),
+              CompositedTransformFollower(
+                link: _layerLink,
+                showWhenUnlinked: false,
+                targetAnchor: Alignment.bottomLeft,
+                followerAnchor: Alignment.topLeft,
+                offset: const Offset(0, 4),
+                child: CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.escape):
+                        _closeMenu,
+                  },
+                  child: animatedMenu,
+                ),
+              ),
+            ],
+          );
+        },
+        child: FocusableActionDetector(
+          enabled: widget.enabled,
+          onShowFocusHighlight: (focused) {
+            if (_focused != focused) setState(() => _focused = focused);
+          },
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          },
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _isOpen ? _closeMenu() : _openMenu();
+                return null;
+              },
+            ),
+          },
+          child: MouseRegion(
+            cursor: widget.enabled
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.basic,
+            onEnter: (event) {
+              if (event.kind == PointerDeviceKind.mouse && !_hovered) {
+                setState(() => _hovered = true);
+              }
+            },
+            onExit: (_) {
+              if (_hovered) setState(() => _hovered = false);
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.enabled
+                  ? () => _isOpen ? _closeMenu() : _openMenu()
+                  : null,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: p.leaf,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: _focused ? p.focus : (_hovered ? p.mossInk : p.rule),
+                    width: _focused ? 2 : 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _selectedLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: kUiFontFamily,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: widget.enabled ? p.ink : p.mossInk,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: p.mossInk,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuOptionTile extends StatefulWidget {
+  const _MenuOptionTile({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_MenuOptionTile> createState() => _MenuOptionTileState();
+}
+
+class _MenuOptionTileState extends State<_MenuOptionTile> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (event) {
+        if (event.kind == PointerDeviceKind.mouse && !_hovered) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          color: _hovered ? p.paper : Colors.transparent,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.label,
+                  style: TextStyle(
+                    fontFamily: kUiFontFamily,
+                    fontSize: 14,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    color: p.ink,
+                  ),
+                ),
+              ),
+              if (widget.selected) ...[
+                const SizedBox(width: 8),
+                Icon(Icons.check_rounded, size: 16, color: p.ink),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

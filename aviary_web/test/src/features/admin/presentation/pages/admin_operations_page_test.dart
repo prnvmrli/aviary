@@ -1,6 +1,3 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:aviary_api/models.dart';
 import 'package:aviary_web/l10n/app_localizations.dart';
 import 'package:aviary_web/src/core/auth/auth_session.dart';
@@ -11,6 +8,10 @@ import 'package:aviary_web/src/features/admin/data/admin_models.dart';
 import 'package:aviary_web/src/features/admin/data/admin_repository.dart';
 import 'package:aviary_web/src/features/admin/presentation/pages/admin_operations_page.dart';
 import 'package:aviary_web/src/features/packages/data/packages_repository.dart';
+import 'package:aviary_web/src/shared/widgets/top_header.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 class _MockAuthSession extends AuthSession {
   _MockAuthSession() : super(ApiClient());
@@ -181,9 +182,9 @@ void main() {
   ];
 
   testWidgets(
-    'AdminOperationsPage renders metrics, access requests, and triage table',
+    'AdminOperationsPage renders stat strip, access requests, and visibility table',
     (tester) async {
-      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.physicalSize = const Size(1440, 1080);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
@@ -205,179 +206,221 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verify Title & Subtitle
-      expect(find.text('Admin Operations & Approvals'), findsOneWidget);
+      // Header & stat strip
+      expect(find.text('Admin'), findsAtLeastNWidgets(2));
+      expect(find.text('3 requests waiting'), findsOneWidget);
+      expect(find.text('18 active subscriptions'), findsOneWidget);
+      expect(find.text('24 packages'), findsOneWidget);
+      expect(find.text('PENDING APPROVALS'), findsNothing);
+
+      // Access requests queue
+      expect(find.text('Access requests'), findsOneWidget);
       expect(
-        find.text(
-          'Manage client subscriptions, package visibility tiers, and pending package access requests.',
-        ),
+        find.text('sarah.chen@acme.com wants payments_secure_sdk'),
         findsOneWidget,
       );
-      expect(find.text('Audit Logs'), findsOneWidget);
-      expect(find.text('Policy Rules'), findsOneWidget);
-
-      // Verify Metric Cards
-      expect(find.text('PENDING APPROVALS'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
-      expect(find.text('Requires admin review'), findsOneWidget);
-
-      expect(find.text('ACTIVE CLIENT SUBSCRIPTIONS'), findsOneWidget);
-      expect(find.text('18'), findsOneWidget);
-      expect(find.text('REGISTRY STORAGE'), findsNothing);
-
-      // Verify Pending Requests Queue
-      expect(find.text('Pending Access Requests'), findsOneWidget);
-      expect(find.text('payments_secure_sdk'), findsOneWidget);
-      expect(find.text('cloud_sync'), findsOneWidget);
-      expect(find.text('sarah.chen@acme.com'), findsOneWidget);
-      expect(find.text('alex.rivera@fintech.io'), findsOneWidget);
-      expect(find.text('Approve Access'), findsNWidgets(2));
+      expect(
+        find.text('alex.rivera@fintech.io wants cloud_sync'),
+        findsOneWidget,
+      );
+      expect(find.text('Approve'), findsNWidgets(2));
       expect(find.text('Decline'), findsNWidgets(2));
 
-      // Verify Distribution Tiers Table
-      expect(find.text('Package Distribution Tiers'), findsOneWidget);
-      expect(find.text('PACKAGE NAME'), findsOneWidget);
-      expect(find.text('DISTRIBUTION TIER'), findsOneWidget);
-      expect(find.text('RESOLUTION SCOPE'), findsOneWidget);
+      // Visibility table
+      expect(find.text('Who can see each package'), findsOneWidget);
+      expect(find.text('Package'), findsOneWidget);
+      expect(find.text('Latest'), findsOneWidget);
+      expect(find.text('Visibility'), findsOneWidget);
       expect(find.text('analytics_engine'), findsOneWidget);
       expect(find.text('internal_crypto_lib'), findsOneWidget);
-      expect(find.text('Catalog & Dependency'), findsOneWidget);
-      expect(find.text('Dependency Only'), findsOneWidget);
-      expect(find.text('Configure'), findsNWidgets(2));
+      expect(find.text('2.4.0'), findsOneWidget);
+      expect(find.text('1.0.0'), findsOneWidget);
+      expect(find.text('Catalog'), findsOneWidget);
+      expect(find.text('Dependency'), findsOneWidget);
     },
   );
 
-  testWidgets('AdminOperationsPage approves access request via dialog', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1920, 1080);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
+  testWidgets(
+    'AdminOperationsPage approves inline, collapses row, and updates header badge',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1080);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
 
-    final mockAdmin = _MockAdminRepository(
-      cannedStats: sampleStats,
-      cannedRequests: sampleRequests,
-    );
-    final mockPackages = _MockPackagesRepository(samplePackages);
-    final authSession = _MockAuthSession();
+      final mockAdmin = _MockAdminRepository(
+        cannedStats: sampleStats,
+        cannedRequests: sampleRequests,
+      );
+      final mockPackages = _MockPackagesRepository(samplePackages);
+      final authSession = _MockAuthSession();
 
-    await tester.pumpWidget(
-      _wrap(
-        AdminOperationsPage(
-          authSession: authSession,
-          adminRepository: mockAdmin,
-          packagesRepository: mockPackages,
+      await tester.pumpWidget(
+        _wrap(
+          AdminOperationsPage(
+            authSession: authSession,
+            adminRepository: mockAdmin,
+            packagesRepository: mockPackages,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Tap first Approve Access button
-    await tester.tap(find.text('Approve Access').first);
-    await tester.pumpAndSettle();
+      final headerFinder = find.byType(TopHeader);
+      expect(
+        tester.widget<TopHeader>(headerFinder).pendingRequestsCount,
+        equals(3),
+      );
+      expect(find.text('3'), findsOneWidget);
 
-    // Verify dialog opened
-    expect(find.text('Approve Access: payments_secure_sdk'), findsOneWidget);
-    expect(find.text('Confirm Approval'), findsOneWidget);
+      // Change first request's tier from Enterprise to Growth
+      await tester.tap(find.text('Enterprise').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Growth').last);
+      await tester.pumpAndSettle();
 
-    // Tap Confirm Approval
-    await tester.tap(find.text('Confirm Approval'));
-    await tester.pumpAndSettle();
+      // Tap first Approve button
+      await tester.tap(find.text('Approve').first);
+      await tester.pumpAndSettle();
 
-    // Verify mock called with request 1 and enterprise tier
-    expect(mockAdmin.approvedId, equals(1));
-    expect(mockAdmin.approvedTier, equals('enterprise'));
-    expect(mockAdmin.approvedDurationDays, equals(365));
+      expect(mockAdmin.approvedId, equals(1));
+      expect(mockAdmin.approvedTier, equals('growth'));
+      expect(mockAdmin.approvedDurationDays, equals(365));
 
-    // Verify snackbar feedback
-    expect(
-      find.text('Approved access for payments_secure_sdk'),
-      findsOneWidget,
-    );
-  });
+      // Row collapsed and removed; header badge updated to 2
+      expect(
+        find.text('sarah.chen@acme.com wants payments_secure_sdk'),
+        findsNothing,
+      );
+      expect(
+        tester.widget<TopHeader>(headerFinder).pendingRequestsCount,
+        equals(2),
+      );
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('2 requests waiting'), findsOneWidget);
+    },
+  );
 
-  testWidgets('AdminOperationsPage declines access request', (tester) async {
-    tester.view.physicalSize = const Size(1920, 1080);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
+  testWidgets(
+    'AdminOperationsPage declines inline, collapses row, and updates header badge',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1080);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
 
-    final mockAdmin = _MockAdminRepository(
-      cannedStats: sampleStats,
-      cannedRequests: sampleRequests,
-    );
-    final mockPackages = _MockPackagesRepository(samplePackages);
-    final authSession = _MockAuthSession();
+      final mockAdmin = _MockAdminRepository(
+        cannedStats: sampleStats,
+        cannedRequests: sampleRequests,
+      );
+      final mockPackages = _MockPackagesRepository(samplePackages);
+      final authSession = _MockAuthSession();
 
-    await tester.pumpWidget(
-      _wrap(
-        AdminOperationsPage(
-          authSession: authSession,
-          adminRepository: mockAdmin,
-          packagesRepository: mockPackages,
+      await tester.pumpWidget(
+        _wrap(
+          AdminOperationsPage(
+            authSession: authSession,
+            adminRepository: mockAdmin,
+            packagesRepository: mockPackages,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Tap first Decline button
-    await tester.tap(find.text('Decline').first);
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Decline').first);
+      await tester.pumpAndSettle();
 
-    // Verify mock was called
-    expect(mockAdmin.declinedId, equals(1));
-    expect(
-      find.text('Declined request for payments_secure_sdk'),
-      findsOneWidget,
-    );
-  });
+      expect(mockAdmin.declinedId, equals(1));
+      expect(
+        find.text('sarah.chen@acme.com wants payments_secure_sdk'),
+        findsNothing,
+      );
+      expect(
+        tester.widget<TopHeader>(find.byType(TopHeader)).pendingRequestsCount,
+        equals(2),
+      );
+      expect(find.text('2 requests waiting'), findsOneWidget);
+    },
+  );
 
-  testWidgets('AdminOperationsPage configures package distribution tier', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1920, 1600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
+  testWidgets(
+    'AdminOperationsPage updates package visibility via inline menu',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
 
-    final mockAdmin = _MockAdminRepository(
-      cannedStats: sampleStats,
-      cannedRequests: sampleRequests,
-    );
-    final mockPackages = _MockPackagesRepository(samplePackages);
-    final authSession = _MockAuthSession();
+      final mockAdmin = _MockAdminRepository(
+        cannedStats: sampleStats,
+        cannedRequests: sampleRequests,
+      );
+      final mockPackages = _MockPackagesRepository(samplePackages);
+      final authSession = _MockAuthSession();
 
-    await tester.pumpWidget(
-      _wrap(
-        AdminOperationsPage(
-          authSession: authSession,
-          adminRepository: mockAdmin,
-          packagesRepository: mockPackages,
+      await tester.pumpWidget(
+        _wrap(
+          AdminOperationsPage(
+            authSession: authSession,
+            adminRepository: mockAdmin,
+            packagesRepository: mockPackages,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Ensure Configure is visible and tap on analytics_engine
-    await tester.ensureVisible(find.text('Configure').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Configure').first);
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Catalog').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Catalog').first);
+      await tester.pumpAndSettle();
 
-    // Dialog opened
-    expect(find.text('Configure Tier: analytics_engine'), findsOneWidget);
-    expect(find.text('Save Tier'), findsOneWidget);
+      await tester.tap(find.text('Internal').last);
+      await tester.pumpAndSettle();
 
-    // Save Tier
-    await tester.tap(find.text('Save Tier'));
-    await tester.pumpAndSettle();
+      expect(mockAdmin.updatedPackageName, equals('analytics_engine'));
+      expect(mockAdmin.updatedPackageVisibility, equals('internal'));
+    },
+  );
 
-    expect(mockAdmin.updatedPackageName, equals('analytics_engine'));
-    expect(mockAdmin.updatedPackageVisibility, equals('catalog'));
-  });
+  testWidgets(
+    'AdminOperationsPage uses stacked compact layout at 390px phone width',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final mockAdmin = _MockAdminRepository(
+        cannedStats: sampleStats,
+        cannedRequests: sampleRequests,
+      );
+      final mockPackages = _MockPackagesRepository(samplePackages);
+      final authSession = _MockAuthSession();
+
+      await tester.pumpWidget(
+        _wrap(
+          AdminOperationsPage(
+            authSession: authSession,
+            adminRepository: mockAdmin,
+            packagesRepository: mockPackages,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final tierRect = tester.getRect(find.text('Enterprise').first);
+      final durationRect = tester.getRect(find.text('12 months').first);
+      final approveRect = tester.getRect(find.text('Approve').first);
+
+      // Selects sit side by side on phone
+      expect((tierRect.top - durationRect.top).abs(), lessThan(4));
+      expect(durationRect.left, greaterThan(tierRect.right));
+
+      // Approve sits below selects
+      expect(approveRect.top, greaterThan(tierRect.bottom));
+    },
+  );
 
   testWidgets('AdminOperationsPage renders cleanly in dark mode', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.physicalSize = const Size(1440, 1080);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
@@ -400,8 +443,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Admin Operations & Approvals'), findsOneWidget);
-    expect(find.text('Pending Access Requests'), findsOneWidget);
-    expect(find.text('Package Distribution Tiers'), findsOneWidget);
+    expect(find.text('Access requests'), findsOneWidget);
+    expect(find.text('Who can see each package'), findsOneWidget);
   });
 }

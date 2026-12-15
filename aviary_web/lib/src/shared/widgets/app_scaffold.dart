@@ -10,6 +10,7 @@ class AppScaffold extends StatelessWidget {
     required this.searchQuery,
     required this.onSearch,
     required this.body,
+    this.pendingRequestsCount,
     super.key,
   });
 
@@ -17,6 +18,7 @@ class AppScaffold extends StatelessWidget {
   final String? searchQuery;
   final ValueChanged<String> onSearch;
   final Widget body;
+  final int? pendingRequestsCount;
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +32,7 @@ class AppScaffold extends StatelessWidget {
             authSession: authSession,
             searchQuery: searchQuery,
             onSearch: onSearch,
+            pendingRequestsCount: pendingRequestsCount,
           ),
           Expanded(child: body),
         ],
