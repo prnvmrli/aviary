@@ -106,9 +106,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     if (!context.mounted) return;
     if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(cubit.state.errorMessage ?? l10n.adminLoadFailed),
-        ),
+        SnackBar(content: Text(cubit.state.errorMessage ?? l10n.approveFailed)),
       );
     }
   }
@@ -127,9 +125,7 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     if (!context.mounted) return;
     if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(cubit.state.errorMessage ?? l10n.adminLoadFailed),
-        ),
+        SnackBar(content: Text(cubit.state.errorMessage ?? l10n.declineFailed)),
       );
     }
   }
@@ -147,7 +143,9 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
     if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(cubit.state.errorMessage ?? l10n.adminLoadFailed),
+          content: Text(
+            cubit.state.errorMessage ?? l10n.visibilityUpdateFailed,
+          ),
         ),
       );
     }

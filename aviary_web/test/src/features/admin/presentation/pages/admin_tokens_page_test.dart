@@ -12,6 +12,7 @@ import 'package:aviary_web/src/shared/widgets/aviary_button.dart';
 import 'package:aviary_web/src/shared/widgets/command_block.dart';
 import 'package:aviary_web/src/shared/widgets/panel.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -246,7 +247,9 @@ void main() {
     },
   );
 
-  testWidgets('AdminTokensPage revokes token from table row', (tester) async {
+  testWidgets('AdminTokensPage confirms before revoking token from table row', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1440, 1080);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -264,7 +267,29 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Clicking Revoke opens confirm dialog and does NOT revoke yet
     await tester.tap(find.text('Revoke').first);
+    await tester.pumpAndSettle();
+
+    expect(repo.revokedTokenId, isNull);
+    expect(find.text('Revoke ci-northwind-main?'), findsOneWidget);
+    expect(
+      find.text('Anything using this token stops working right away.'),
+      findsOneWidget,
+    );
+    expect(find.text('Cancel'), findsOneWidget);
+
+    // Cancel has initial focus: pressing Enter closes without revoking
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Revoke ci-northwind-main?'), findsNothing);
+    expect(repo.revokedTokenId, isNull);
+
+    // Re-open and confirm Revoke
+    await tester.tap(find.text('Revoke').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Revoke').last);
     await tester.pumpAndSettle();
 
     expect(repo.revokedTokenId, equals('1'));

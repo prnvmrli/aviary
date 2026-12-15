@@ -57,8 +57,8 @@ class _AdminTokensPageState extends State<AdminTokensPage> {
     final p = context.palette;
     final role = widget.authSession.userRole ?? 'customer';
     final tokenHelpText = (role == 'admin' || role == 'developer')
-        ? 'Tokens can download and publish packages.'
-        : 'Download-only token. Requires an active subscription.';
+        ? l10n.tokenHelpPublish
+        : l10n.tokenHelpDownload;
 
     return BlocProvider(
       create: (_) =>
@@ -445,7 +445,7 @@ class _AdminTokensPageState extends State<AdminTokensPage> {
             showTopRule: isCompact,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 20),
             child: Text(
-              'No tokens yet.',
+              l10n.adminNoTokens,
               style: TextStyle(
                 fontFamily: kUiFontFamily,
                 fontSize: 15,
@@ -494,7 +494,7 @@ class _AdminTokensPageState extends State<AdminTokensPage> {
       foregroundColor: p.rust,
       onPressed: (state.loading || token.revoked)
           ? null
-          : () => cubit.revokeTokenById(token.id),
+          : () => _confirmRevoke(context, token, cubit),
     );
 
     if (isCompact) {
@@ -647,7 +647,78 @@ class _AdminTokensPageState extends State<AdminTokensPage> {
       case AdminNoticeType.missingTokenId:
         return l10n.enterTokenIdToRevoke;
       case AdminNoticeType.userDisabled:
-        return 'User disabled: ${notice.value ?? ''}';
+        return l10n.userDisabled(notice.value ?? '');
+    }
+  }
+
+  Future<void> _confirmRevoke(
+    BuildContext context,
+    AdminToken token,
+    AdminTokensCubit cubit,
+  ) async {
+    final l10n = context.l10n;
+    final p = context.palette;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: p.leaf,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: p.rule),
+          ),
+          title: Text(
+            l10n.revokeConfirmTitle(token.name),
+            style: TextStyle(
+              fontFamily: kUiFontFamily,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: p.ink,
+            ),
+          ),
+          content: Text(
+            l10n.revokeConfirmBody,
+            style: TextStyle(
+              fontFamily: kUiFontFamily,
+              fontSize: 15,
+              height: 1.45,
+              color: p.mossInk,
+            ),
+          ),
+          actions: [
+            FocusableActionDetector(
+              autofocus: true,
+              shortcuts: const {
+                SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+                SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+              },
+              actions: {
+                ActivateIntent: CallbackAction<ActivateIntent>(
+                  onInvoke: (_) {
+                    Navigator.of(dialogContext).pop(false);
+                    return null;
+                  },
+                ),
+              },
+              child: AviaryButton(
+                label: l10n.cancel,
+                variant: AviaryButtonVariant.outlined,
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+              ),
+            ),
+            AviaryButton(
+              label: l10n.revoke,
+              variant: AviaryButtonVariant.text,
+              foregroundColor: p.rust,
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed == true) {
+      await cubit.revokeTokenById(token.id);
     }
   }
 }
