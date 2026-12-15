@@ -10,7 +10,6 @@ class AppScaffold extends StatelessWidget {
     required this.searchQuery,
     required this.onSearch,
     required this.body,
-    this.showFooter = false,
     super.key,
   });
 
@@ -18,10 +17,6 @@ class AppScaffold extends StatelessWidget {
   final String? searchQuery;
   final ValueChanged<String> onSearch;
   final Widget body;
-
-  /// Retained for caller compatibility; footer is omitted in the field-register
-  /// shell.
-  final bool showFooter;
 
   @override
   Widget build(BuildContext context) {

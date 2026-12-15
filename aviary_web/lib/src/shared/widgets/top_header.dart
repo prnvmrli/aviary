@@ -47,16 +47,17 @@ class _TopHeaderState extends State<TopHeader> {
     _searchController = TextEditingController(text: widget.searchQuery ?? '');
     _searchFocusNode = FocusNode();
     widget.authSession.addListener(_onAuthChanged);
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    AdminRepository? repo;
-    try {
-      repo = Provider.of<AdminRepository>(context);
-    } catch (_) {}
-    if (!identical(repo, _lastRepo) || _lastRepo == null) {
+    if (!widget.authSession.isAdmin || widget.pendingRequestsCount != null) {
+      return;
+    }
+    final repo = Provider.of<AdminRepository>(context);
+    if (!identical(repo, _lastRepo)) {
       _lastRepo = repo;
       _refreshPendingCount();
     }
@@ -81,10 +82,32 @@ class _TopHeaderState extends State<TopHeader> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     widget.authSession.removeListener(_onAuthChanged);
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  bool _handleKeyEvent(KeyEvent event) {
+    if (!mounted) return false;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.slash) {
+      return false;
+    }
+    final primaryContext = FocusManager.instance.primaryFocus?.context;
+    if (primaryContext != null &&
+        (primaryContext.widget is EditableText ||
+            primaryContext.findAncestorWidgetOfExactType<EditableText>() !=
+                null)) {
+      return false;
+    }
+    if (MediaQuery.sizeOf(context).width < kCompactWidth &&
+        !_compactSearchOpen) {
+      setState(() => _compactSearchOpen = true);
+    }
+    _searchFocusNode.requestFocus();
+    return true;
   }
 
   void _onAuthChanged() {
@@ -106,12 +129,7 @@ class _TopHeaderState extends State<TopHeader> {
       return;
     }
 
-    AdminRepository? repo;
-    try {
-      repo = context.read<AdminRepository>();
-    } catch (_) {
-      return;
-    }
+    final repo = context.read<AdminRepository>();
 
     try {
       final stats = await repo.getAdminStats();
@@ -133,35 +151,25 @@ class _TopHeaderState extends State<TopHeader> {
     final width = MediaQuery.sizeOf(context).width;
     final isCompact = width < kCompactWidth;
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.slash): () {
-          if (isCompact && !_compactSearchOpen) {
-            setState(() => _compactSearchOpen = true);
-          }
-          _searchFocusNode.requestFocus();
-        },
-      },
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: p.paper,
-          border: Border(bottom: BorderSide(color: p.rule, width: 1)),
-        ),
-        child: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: isCompact ? 16 : 24,
-                  vertical: 12,
-                ),
-                child: isCompact
-                    ? _buildCompactLayout(context)
-                    : _buildDesktopLayout(context),
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: p.paper,
+        border: Border(bottom: BorderSide(color: p.rule, width: 1)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompact ? 16 : 24,
+                vertical: 12,
               ),
+              child: isCompact
+                  ? _buildCompactLayout(context)
+                  : _buildDesktopLayout(context),
             ),
           ),
         ),

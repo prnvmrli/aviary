@@ -105,15 +105,26 @@ class _MockPackagesRepository extends PackagesRepository {
 }
 
 Widget _wrap(Widget child, {ThemeMode mode = ThemeMode.light}) {
-  return BlocProvider(
-    create: (_) => ThemeCubit(),
-    child: MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      theme: AviaryTheme.light(),
-      darkTheme: AviaryTheme.dark(),
-      themeMode: mode,
-      home: child,
+  final headerRepo = _MockAdminRepository(
+    cannedStats: AdminStats(
+      pendingApprovals: 0,
+      activeSubscriptions: 0,
+      totalPackages: 0,
+    ),
+    cannedRequests: const [],
+  );
+  return RepositoryProvider<AdminRepository>.value(
+    value: headerRepo,
+    child: BlocProvider(
+      create: (_) => ThemeCubit(),
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: AviaryTheme.light(),
+        darkTheme: AviaryTheme.dark(),
+        themeMode: mode,
+        home: child,
+      ),
     ),
   );
 }

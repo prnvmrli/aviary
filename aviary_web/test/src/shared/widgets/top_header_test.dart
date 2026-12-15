@@ -7,6 +7,7 @@ import 'package:aviary_web/src/features/admin/data/admin_models.dart';
 import 'package:aviary_web/src/features/admin/data/admin_repository.dart';
 import 'package:aviary_web/src/shared/widgets/top_header.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -214,4 +215,51 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
     },
   );
+
+  testWidgets('pressing / with focus in page body focuses header search', (
+    tester,
+  ) async {
+    final authSession = _FakeAuthSession(loggedIn: false);
+    final bodyFocusNode = FocusNode();
+    addTearDown(bodyFocusNode.dispose);
+
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(
+        Column(
+          children: [
+            TopHeader(
+              authSession: authSession,
+              searchQuery: null,
+              onSearch: (_) {},
+            ),
+            Expanded(
+              child: Center(
+                child: ElevatedButton(
+                  focusNode: bodyFocusNode,
+                  onPressed: () {},
+                  child: const Text('Body action'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    bodyFocusNode.requestFocus();
+    await tester.pump();
+    expect(bodyFocusNode.hasFocus, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.pump();
+
+    final searchField = tester.widget<TextField>(find.byType(TextField));
+    expect(searchField.focusNode?.hasFocus, isTrue);
+  });
 }

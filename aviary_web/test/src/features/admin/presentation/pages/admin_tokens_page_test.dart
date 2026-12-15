@@ -55,15 +55,26 @@ class _FakeAdminRepository extends AdminRepository {
   }) async => const [];
 }
 
+class _HeaderAdminRepository extends AdminRepository {
+  _HeaderAdminRepository() : super(ApiClient());
+
+  @override
+  Future<AdminStats> getAdminStats() async =>
+      AdminStats(pendingApprovals: 0, activeSubscriptions: 0, totalPackages: 0);
+}
+
 Widget _wrap(Widget child) {
-  return BlocProvider(
-    create: (_) => ThemeCubit(),
-    child: MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      theme: AviaryTheme.light(),
-      darkTheme: AviaryTheme.dark(),
-      home: child,
+  return RepositoryProvider<AdminRepository>.value(
+    value: _HeaderAdminRepository(),
+    child: BlocProvider(
+      create: (_) => ThemeCubit(),
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: AviaryTheme.light(),
+        darkTheme: AviaryTheme.dark(),
+        home: child,
+      ),
     ),
   );
 }

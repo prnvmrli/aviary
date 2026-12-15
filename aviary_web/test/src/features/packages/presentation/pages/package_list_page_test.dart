@@ -7,6 +7,8 @@ import 'package:aviary_web/src/core/auth/auth_session.dart';
 import 'package:aviary_web/src/core/network/api_client.dart';
 import 'package:aviary_web/src/core/theme/aviary_theme.dart';
 import 'package:aviary_web/src/core/theme/theme_cubit.dart';
+import 'package:aviary_web/src/features/admin/data/admin_models.dart';
+import 'package:aviary_web/src/features/admin/data/admin_repository.dart';
 import 'package:aviary_web/src/features/packages/data/packages_repository.dart';
 import 'package:aviary_web/src/features/packages/presentation/pages/package_list_page.dart';
 
@@ -65,15 +67,26 @@ class _MockPackagesRepository extends PackagesRepository {
   }
 }
 
+class _HeaderAdminRepository extends AdminRepository {
+  _HeaderAdminRepository() : super(ApiClient());
+
+  @override
+  Future<AdminStats> getAdminStats() async =>
+      AdminStats(pendingApprovals: 0, activeSubscriptions: 0, totalPackages: 0);
+}
+
 Widget _wrap(Widget child) {
-  return BlocProvider(
-    create: (_) => ThemeCubit(),
-    child: MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      theme: AviaryTheme.light(),
-      darkTheme: AviaryTheme.dark(),
-      home: child,
+  return RepositoryProvider<AdminRepository>.value(
+    value: _HeaderAdminRepository(),
+    child: BlocProvider(
+      create: (_) => ThemeCubit(),
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: AviaryTheme.light(),
+        darkTheme: AviaryTheme.dark(),
+        home: child,
+      ),
     ),
   );
 }
