@@ -12,6 +12,7 @@ class PackagesRepository {
     int page = 0,
     String? query,
     String? visibility,
+    String? access,
     String? sort,
   }) async {
     final response = await _apiClient.get(
@@ -22,6 +23,7 @@ class PackagesRepository {
         if (query != null && query.isNotEmpty) 'q': query,
         if (visibility != null && visibility.isNotEmpty)
           'visibility': visibility,
+        if (access != null && access.isNotEmpty) 'access': access,
         if (sort != null && sort.isNotEmpty) 'sort': sort,
       },
     );

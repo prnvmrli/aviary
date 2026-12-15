@@ -1,5 +1,5 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:aviary_api/models.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../data/packages_repository.dart';
 
@@ -34,6 +34,7 @@ class PackageListCubit extends Cubit<PackageListState> {
     required int page,
     String? searchQuery,
     String? visibility,
+    String? access,
     String? sort,
   }) async {
     emit(const PackageListLoading());
@@ -43,11 +44,59 @@ class PackageListCubit extends Cubit<PackageListState> {
         page: page,
         query: searchQuery,
         visibility: visibility,
+        access: access,
         sort: sort,
       );
       emit(PackageListLoaded(result));
     } catch (error) {
       emit(PackageListError(error.toString()));
+    }
+  }
+
+  Future<bool> requestAccess({required String packageName}) async {
+    try {
+      await _packagesRepository.requestAccess(packageName: packageName);
+      final current = state;
+      if (current is PackageListLoaded) {
+        final data = current.data;
+        var flippedFromNone = false;
+        final updatedPackages = [
+          for (final pkg in data.packages)
+            if (pkg.name == packageName)
+              () {
+                flippedFromNone = pkg.access == null || pkg.access == 'none';
+                return ListApiPackage(
+                  pkg.name,
+                  pkg.description,
+                  pkg.tags,
+                  pkg.latest,
+                  pkg.updatedAt,
+                  visibility: pkg.visibility,
+                  access: 'requested',
+                );
+              }()
+            else
+              pkg,
+        ];
+        final counts = data.counts;
+        final updatedCounts = counts == null
+            ? null
+            : ListAccessCounts(
+                all: counts.all,
+                active: counts.active,
+                requestable: flippedFromNone && counts.requestable > 0
+                    ? counts.requestable - 1
+                    : counts.requestable,
+              );
+        emit(
+          PackageListLoaded(
+            ListApi(data.count, updatedPackages, counts: updatedCounts),
+          ),
+        );
+      }
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 }

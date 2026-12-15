@@ -35,7 +35,14 @@ class PackageListPage extends StatefulWidget {
 
 class _PackageListPageState extends State<PackageListPage> {
   String _selectedVisibility = 'all';
+  String _selectedAccess = 'all';
   String _selectedSort = 'updatedAt';
+
+  bool get _isPrivileged =>
+      widget.authSession.isLoggedIn &&
+      (widget.authSession.isAdmin || widget.authSession.isDeveloper);
+
+  bool get _isCustomer => widget.authSession.isLoggedIn && !_isPrivileged;
 
   void _search(BuildContext context, String value) {
     final query = value.trim();
@@ -52,6 +59,7 @@ class _PackageListPageState extends State<PackageListPage> {
       page: widget.page,
       searchQuery: widget.searchQuery,
       visibility: _selectedVisibility == 'all' ? null : _selectedVisibility,
+      access: _isCustomer && _selectedAccess != 'all' ? _selectedAccess : null,
       sort: _selectedSort,
     );
   }
@@ -62,7 +70,7 @@ class _PackageListPageState extends State<PackageListPage> {
 
     return BlocProvider(
       key: ValueKey(
-        'list-${widget.page}-${widget.searchQuery ?? ''}-$_selectedVisibility-$_selectedSort',
+        'list-${widget.page}-${widget.searchQuery ?? ''}-$_selectedVisibility-$_selectedAccess-$_selectedSort',
       ),
       create: (ctx) => PackageListCubit(widget.packagesRepository)
         ..load(
@@ -70,6 +78,9 @@ class _PackageListPageState extends State<PackageListPage> {
           page: widget.page,
           searchQuery: widget.searchQuery,
           visibility: _selectedVisibility == 'all' ? null : _selectedVisibility,
+          access: _isCustomer && _selectedAccess != 'all'
+              ? _selectedAccess
+              : null,
           sort: _selectedSort,
         ),
       child: AppScaffold(
@@ -136,7 +147,7 @@ class _PackageListPageState extends State<PackageListPage> {
                         children: [
                           _buildPageHeader(context, isCompact),
                           const SizedBox(height: 24),
-                          _buildFilterRow(context, data.count, isCompact),
+                          _buildFilterRow(context, data, isCompact),
                           const SizedBox(height: 16),
                           if (data.packages.isEmpty)
                             _buildEmptyState(context)
@@ -197,56 +208,87 @@ class _PackageListPageState extends State<PackageListPage> {
     );
   }
 
-  Widget _buildFilterRow(BuildContext context, int count, bool isCompact) {
+  Widget _buildFilterRow(BuildContext context, ListApi data, bool isCompact) {
     final l10n = context.l10n;
     final p = context.palette;
-    final isPrivileged =
-        widget.authSession.isLoggedIn &&
-        (widget.authSession.isAdmin || widget.authSession.isDeveloper);
+    final counts = data.counts;
 
-    final filterBar = isPrivileged
-        ? Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: p.leaf,
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: p.rule),
+    final Widget filterBar;
+    if (_isPrivileged) {
+      filterBar = Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: p.leaf,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: p.rule),
+        ),
+        child: Wrap(
+          spacing: 2,
+          runSpacing: 2,
+          children: [
+            _FilterTab(
+              label: l10n.filterAll(data.count),
+              selected: _selectedVisibility == 'all',
+              onTap: () => _selectVisibility('all'),
             ),
-            child: Wrap(
-              spacing: 2,
-              runSpacing: 2,
-              children: [
-                _FilterTab(
-                  label: l10n.filterAll(count),
-                  selected: _selectedVisibility == 'all',
-                  onTap: () => _selectVisibility(context, 'all'),
-                ),
-                _FilterTab(
-                  label: l10n.tierCatalog,
-                  selected: _selectedVisibility == 'catalog',
-                  onTap: () => _selectVisibility(context, 'catalog'),
-                ),
-                _FilterTab(
-                  label: l10n.tierDependency,
-                  selected: _selectedVisibility == 'dependency',
-                  onTap: () => _selectVisibility(context, 'dependency'),
-                ),
-                _FilterTab(
-                  label: l10n.tierInternal,
-                  selected: _selectedVisibility == 'internal',
-                  onTap: () => _selectVisibility(context, 'internal'),
-                ),
-              ],
+            _FilterTab(
+              label: l10n.tierCatalog,
+              selected: _selectedVisibility == 'catalog',
+              onTap: () => _selectVisibility('catalog'),
             ),
-          )
-        : Text(
-            l10n.packageCount(count),
-            style: TextStyle(
-              fontFamily: kUiFontFamily,
-              fontSize: 15,
-              color: p.mossInk,
+            _FilterTab(
+              label: l10n.tierDependency,
+              selected: _selectedVisibility == 'dependency',
+              onTap: () => _selectVisibility('dependency'),
             ),
-          );
+            _FilterTab(
+              label: l10n.tierInternal,
+              selected: _selectedVisibility == 'internal',
+              onTap: () => _selectVisibility('internal'),
+            ),
+          ],
+        ),
+      );
+    } else if (_isCustomer && counts != null) {
+      filterBar = Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: p.leaf,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: p.rule),
+        ),
+        child: Wrap(
+          spacing: 2,
+          runSpacing: 2,
+          children: [
+            _FilterTab(
+              label: l10n.filterAll(counts.all),
+              selected: _selectedAccess == 'all',
+              onTap: () => _selectAccess('all'),
+            ),
+            _FilterTab(
+              label: l10n.filterMyAccess(counts.active),
+              selected: _selectedAccess == 'active',
+              onTap: () => _selectAccess('active'),
+            ),
+            _FilterTab(
+              label: l10n.filterCanRequest(counts.requestable),
+              selected: _selectedAccess == 'requestable',
+              onTap: () => _selectAccess('requestable'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      filterBar = Text(
+        l10n.packageCount(data.count),
+        style: TextStyle(
+          fontFamily: kUiFontFamily,
+          fontSize: 15,
+          color: p.mossInk,
+        ),
+      );
+    }
 
     final sortDropdown = Container(
       height: 36,
@@ -305,9 +347,15 @@ class _PackageListPageState extends State<PackageListPage> {
     );
   }
 
-  void _selectVisibility(BuildContext context, String key) {
+  void _selectVisibility(String key) {
     if (_selectedVisibility != key) {
       setState(() => _selectedVisibility = key);
+    }
+  }
+
+  void _selectAccess(String key) {
+    if (_selectedAccess != key) {
+      setState(() => _selectedAccess = key);
     }
   }
 
@@ -353,12 +401,24 @@ class _PackageListPageState extends State<PackageListPage> {
                 child: Text(l10n.columnLatest, style: headerStyle),
               ),
               const SizedBox(width: 16),
-              SizedBox(width: 110, child: Text('Tier', style: headerStyle)),
-              const SizedBox(width: 16),
-              SizedBox(
-                width: 110,
-                child: Text(l10n.columnUpdated, style: headerStyle),
-              ),
+              if (_isCustomer) ...[
+                SizedBox(
+                  width: 110,
+                  child: Text(l10n.columnUpdated, style: headerStyle),
+                ),
+                const SizedBox(width: 16),
+                SizedBox(
+                  width: 165,
+                  child: Text(l10n.columnYourAccess, style: headerStyle),
+                ),
+              ] else ...[
+                SizedBox(width: 110, child: Text('Tier', style: headerStyle)),
+                const SizedBox(width: 16),
+                SizedBox(
+                  width: 110,
+                  child: Text(l10n.columnUpdated, style: headerStyle),
+                ),
+              ],
             ],
           ),
         ),
@@ -420,29 +480,45 @@ class _PackageListPageState extends State<PackageListPage> {
             ),
           ),
           const SizedBox(width: 16),
-          SizedBox(
-            width: 110,
-            child: Text(
-              _tierLabel(context, package.visibility),
-              style: TextStyle(
-                fontFamily: kUiFontFamily,
-                fontSize: 15,
-                color: p.ink,
+          if (_isCustomer) ...[
+            SizedBox(
+              width: 110,
+              child: Text(
+                _formatDate(package.updatedAt),
+                style: TextStyle(
+                  fontFamily: kUiFontFamily,
+                  fontSize: 15,
+                  color: p.mossInk,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 16),
-          SizedBox(
-            width: 110,
-            child: Text(
-              _formatDate(package.updatedAt),
-              style: TextStyle(
-                fontFamily: kUiFontFamily,
-                fontSize: 15,
-                color: p.mossInk,
+            const SizedBox(width: 16),
+            SizedBox(width: 165, child: _buildAccessCell(context, package)),
+          ] else ...[
+            SizedBox(
+              width: 110,
+              child: Text(
+                _tierLabel(context, package.visibility),
+                style: TextStyle(
+                  fontFamily: kUiFontFamily,
+                  fontSize: 15,
+                  color: p.ink,
+                ),
               ),
             ),
-          ),
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 110,
+              child: Text(
+                _formatDate(package.updatedAt),
+                style: TextStyle(
+                  fontFamily: kUiFontFamily,
+                  fontSize: 15,
+                  color: p.mossInk,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -496,25 +572,114 @@ class _PackageListPageState extends State<PackageListPage> {
                   color: p.ink,
                 ),
               ),
-              Text(
-                _tierLabel(context, package.visibility),
-                style: TextStyle(
-                  fontFamily: kUiFontFamily,
-                  fontSize: 15,
-                  color: p.ink,
+              if (_isCustomer) ...[
+                Text(
+                  _formatDate(package.updatedAt),
+                  style: TextStyle(
+                    fontFamily: kUiFontFamily,
+                    fontSize: 15,
+                    color: p.mossInk,
+                  ),
                 ),
-              ),
-              Text(
-                _formatDate(package.updatedAt),
-                style: TextStyle(
-                  fontFamily: kUiFontFamily,
-                  fontSize: 15,
-                  color: p.mossInk,
+                _buildAccessCell(context, package),
+              ] else ...[
+                Text(
+                  _tierLabel(context, package.visibility),
+                  style: TextStyle(
+                    fontFamily: kUiFontFamily,
+                    fontSize: 15,
+                    color: p.ink,
+                  ),
                 ),
-              ),
+                Text(
+                  _formatDate(package.updatedAt),
+                  style: TextStyle(
+                    fontFamily: kUiFontFamily,
+                    fontSize: 15,
+                    color: p.mossInk,
+                  ),
+                ),
+              ],
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAccessCell(BuildContext context, ListApiPackage package) {
+    final p = context.palette;
+    final l10n = context.l10n;
+    final access = package.access ?? 'none';
+
+    if (access == 'active') {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: p.moss, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              l10n.accessActive,
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 15,
+                color: p.ink,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (access == 'requested') {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: p.mossInk, width: 1.5),
+            ),
+          ),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              l10n.accessRequested,
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 15,
+                color: p.mossInk,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => context.read<PackageListCubit>().requestAccess(
+          packageName: package.name,
+        ),
+        child: Text(
+          l10n.requestAccess,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: p.kingfisher,
+            decoration: TextDecoration.underline,
+            decorationColor: p.kingfisher,
+          ),
+        ),
       ),
     );
   }

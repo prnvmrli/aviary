@@ -99,6 +99,7 @@ class _MockPackagesRepository extends PackagesRepository {
     int page = 0,
     String? query,
     String? visibility,
+    String? access,
     String? sort,
   }) async {
     return ListApi(cannedPackages.length, cannedPackages);

@@ -45,7 +45,9 @@ class _MockPackagesRepository extends PackagesRepository {
 
   final ListApi cannedResponse;
   String? lastVisibility;
+  String? lastAccess;
   String? lastSort;
+  String? lastRequestedPackage;
   int callCount = 0;
 
   @override
@@ -54,18 +56,32 @@ class _MockPackagesRepository extends PackagesRepository {
     int page = 0,
     String? query,
     String? visibility,
+    String? access,
     String? sort,
   }) async {
     callCount++;
     lastVisibility = visibility;
+    lastAccess = access;
     lastSort = sort;
-    if (visibility == null || visibility.isEmpty) {
-      return cannedResponse;
+    var packages = cannedResponse.packages;
+    if (visibility != null && visibility.isNotEmpty) {
+      packages = packages.where((p) => p.visibility == visibility).toList();
     }
-    final filtered = cannedResponse.packages
-        .where((p) => p.visibility == visibility)
-        .toList();
-    return ListApi(filtered.length, filtered);
+    if (access == 'active') {
+      packages = packages.where((p) => p.access == 'active').toList();
+    } else if (access == 'requestable') {
+      packages = packages.where((p) => p.access == 'none').toList();
+    }
+    return ListApi(packages.length, packages, counts: cannedResponse.counts);
+  }
+
+  @override
+  Future<Map<String, dynamic>> requestAccess({
+    required String packageName,
+    String? notes,
+  }) async {
+    lastRequestedPackage = packageName;
+    return {'status': 'pending'};
   }
 }
 
@@ -201,11 +217,23 @@ void main() {
     },
   );
 
-  testWidgets('PackageListPage hides filter tabs for unprivileged customers', (
+  testWidgets('PackageListPage hides privileged filter tabs for customers', (
     tester,
   ) async {
     final authSession = _MockAuthSession(loggedIn: true, role: 'customer');
-    final repo = _MockPackagesRepository(ListApi(1, [samplePackages[0]]));
+    final repo = _MockPackagesRepository(
+      ListApi(1, [
+        ListApiPackage(
+          'aviary_core',
+          'Core runtime utilities.',
+          ['sdk'],
+          '2.4.0',
+          DateTime.parse('2026-10-25T12:00:00Z'),
+          visibility: 'catalog',
+          access: 'active',
+        ),
+      ], counts: ListAccessCounts(all: 1, active: 1, requestable: 0)),
+    );
 
     tester.view.physicalSize = const Size(1440, 1100);
     tester.view.devicePixelRatio = 1.0;
@@ -226,14 +254,16 @@ void main() {
 
     expect(find.text('Dependency'), findsNothing);
     expect(find.text('Internal'), findsNothing);
-    expect(find.text('1 package'), findsOneWidget);
+    expect(find.text('All 1'), findsOneWidget);
+    expect(find.text('My access 1'), findsOneWidget);
+    expect(find.text('Can request 0'), findsOneWidget);
     expect(find.text('aviary_core'), findsOneWidget);
   });
 
   testWidgets('PackageListPage renders stacked rows below 720px', (
     tester,
   ) async {
-    final authSession = _MockAuthSession(loggedIn: true, role: 'customer');
+    final authSession = _MockAuthSession(loggedIn: false, role: null);
     final repo = _MockPackagesRepository(ListApi(1, [samplePackages[0]]));
 
     tester.view.physicalSize = const Size(390, 844);
@@ -294,4 +324,83 @@ void main() {
     );
     expect(find.text('Clear filters'), findsOneWidget);
   });
+
+  testWidgets(
+    'PackageListPage shows Your access column, sends access= on tab switch, and flips row on Request access',
+    (tester) async {
+      final authSession = _MockAuthSession(loggedIn: true, role: 'customer');
+      final customerPackages = [
+        ListApiPackage(
+          'nxt_chart',
+          'Financial charts for Flutter.',
+          const [],
+          '4.2.0',
+          DateTime.parse('2026-10-25T12:00:00Z'),
+          access: 'active',
+        ),
+        ListApiPackage(
+          'ledger_kit',
+          'Double-entry ledger primitives.',
+          const [],
+          '0.9.1',
+          DateTime.parse('2026-10-24T12:00:00Z'),
+          access: 'none',
+        ),
+        ListApiPackage(
+          'market_clock',
+          'Exchange calendars.',
+          const [],
+          '1.2.0',
+          DateTime.parse('2026-10-23T12:00:00Z'),
+          access: 'requested',
+        ),
+      ];
+      final repo = _MockPackagesRepository(
+        ListApi(
+          3,
+          customerPackages,
+          counts: ListAccessCounts(all: 3, active: 1, requestable: 1),
+        ),
+      );
+
+      tester.view.physicalSize = const Size(1440, 1100);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        _wrap(
+          PackageListPage(
+            authSession: authSession,
+            packagesRepository: repo,
+            page: 0,
+            searchQuery: null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Customer sees Your access column, not Tier.
+      expect(find.text('Your access'), findsOneWidget);
+      expect(find.text('Tier'), findsNothing);
+      expect(find.text('Active'), findsOneWidget);
+      expect(find.text('Request access'), findsOneWidget);
+      expect(find.text('Requested'), findsOneWidget);
+
+      // Tapping Request access calls endpoint and flips row to Requested.
+      await tester.tap(find.text('Request access'));
+      await tester.pumpAndSettle();
+      expect(repo.lastRequestedPackage, 'ledger_kit');
+      expect(find.text('Request access'), findsNothing);
+      expect(find.text('Requested'), findsNWidgets(2));
+      expect(find.text('Can request 0'), findsOneWidget);
+
+      // Switching tabs sends access=active / access=requestable.
+      await tester.tap(find.text('My access 1'));
+      await tester.pumpAndSettle();
+      expect(repo.lastAccess, 'active');
+      expect(find.text('nxt_chart'), findsOneWidget);
+      expect(find.text('ledger_kit'), findsNothing);
+    },
+  );
 }
