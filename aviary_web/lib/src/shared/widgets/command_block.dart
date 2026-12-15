@@ -6,8 +6,11 @@ import 'package:aviary_web/src/shared/widgets/aviary_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+enum _CopyStatus { idle, copied, failed }
+
 /// Ink-coloured monospace command or token block with a Copy button that
-/// crossfades to "Copied" in 150ms (with 2px blur), holds 2s, and reverts.
+/// crossfades to "Copied" (or "Select and copy" on clipboard error) in 150ms
+/// (with 2px blur), holds 2s, and reverts.
 class CommandBlock extends StatefulWidget {
   const CommandBlock({
     super.key,
@@ -15,6 +18,7 @@ class CommandBlock extends StatefulWidget {
     this.copyText,
     this.copyLabel = 'Copy',
     this.copiedLabel = 'Copied',
+    this.copyFailedLabel = 'Select and copy',
     this.notice,
     this.showPrompt = false,
     this.inlineButton = false,
@@ -26,6 +30,7 @@ class CommandBlock extends StatefulWidget {
   final String? copyText;
   final String copyLabel;
   final String copiedLabel;
+  final String copyFailedLabel;
   final String? notice;
   final bool showPrompt;
   final bool inlineButton;
@@ -40,7 +45,7 @@ class _CommandBlockState extends State<CommandBlock> {
   static const _fadeDuration = Duration(milliseconds: 150);
   static const _holdDuration = Duration(seconds: 2);
 
-  bool _copied = false;
+  _CopyStatus _status = _CopyStatus.idle;
   Timer? _resetTimer;
 
   @override
@@ -50,16 +55,21 @@ class _CommandBlockState extends State<CommandBlock> {
   }
 
   Future<void> _handleCopy() async {
-    await Clipboard.setData(
-      ClipboardData(text: widget.copyText ?? widget.command),
-    );
-    widget.onCopied?.call();
+    var nextStatus = _CopyStatus.copied;
+    try {
+      await Clipboard.setData(
+        ClipboardData(text: widget.copyText ?? widget.command),
+      );
+      widget.onCopied?.call();
+    } catch (_) {
+      nextStatus = _CopyStatus.failed;
+    }
     if (!mounted) return;
     _resetTimer?.cancel();
-    setState(() => _copied = true);
+    setState(() => _status = nextStatus);
     _resetTimer = Timer(_holdDuration, () {
       if (mounted) {
-        setState(() => _copied = false);
+        setState(() => _status = _CopyStatus.idle);
       }
     });
   }
@@ -116,12 +126,18 @@ class _CommandBlockState extends State<CommandBlock> {
       ],
     );
 
-    final buttonLabel = _copied ? widget.copiedLabel : widget.copyLabel;
+    final buttonLabel = switch (_status) {
+      _CopyStatus.idle => widget.copyLabel,
+      _CopyStatus.copied => widget.copiedLabel,
+      _CopyStatus.failed => widget.copyFailedLabel,
+    };
     final button = AviaryButton(
       key: const ValueKey('command_block_copy_button'),
       label: buttonLabel,
       expanded: widget.expandButton,
-      icon: _copied ? const Icon(Icons.check, size: 15) : null,
+      icon: _status == _CopyStatus.copied
+          ? const Icon(Icons.check, size: 15)
+          : null,
       onPressed: _handleCopy,
     );
 
@@ -143,14 +159,14 @@ class _CommandBlockState extends State<CommandBlock> {
           child: child,
         );
       },
-      child: KeyedSubtree(key: ValueKey(_copied), child: button),
+      child: KeyedSubtree(key: ValueKey(_status), child: button),
     );
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: p.commandBg,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(4),
       ),
       child: widget.inlineButton
           ? Row(

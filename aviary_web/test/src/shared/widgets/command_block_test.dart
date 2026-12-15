@@ -60,4 +60,52 @@ void main() {
     expect(find.text('Copy command'), findsOneWidget);
     expect(find.text('Copied'), findsNothing);
   });
+
+  testWidgets(
+    'CommandBlock shows copyFailedLabel for 2s when clipboard throws',
+    (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            throw PlatformException(code: 'unavailable');
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AviaryTheme.light(),
+          home: const Scaffold(
+            body: CommandBlock(
+              command: 'dart pub add nxt_chart',
+              copyLabel: 'Copy command',
+              copiedLabel: 'Copied',
+              copyFailedLabel: 'Select and copy',
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('command_block_copy_button')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('Select and copy'), findsOneWidget);
+      expect(find.text('Copied'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Copy command'), findsOneWidget);
+      expect(find.text('Select and copy'), findsNothing);
+    },
+  );
 }

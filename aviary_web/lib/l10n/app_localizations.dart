@@ -490,6 +490,12 @@ abstract class AppLocalizations {
   /// **'Copied'**
   String get copied;
 
+  /// No description provided for @copyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Select and copy'**
+  String get copyFailed;
+
   /// No description provided for @tabReadme.
   ///
   /// In en, this message translates to:

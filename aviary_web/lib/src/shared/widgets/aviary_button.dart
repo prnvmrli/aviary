@@ -138,7 +138,7 @@ class _AviaryButtonState extends State<AviaryButton>
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: kUiFontFamily,
-              fontSize: 14,
+              fontSize: 15,
               fontWeight: widget.variant == AviaryButtonVariant.primary
                   ? FontWeight.w600
                   : FontWeight.w500,
@@ -191,8 +191,14 @@ class _AviaryButtonState extends State<AviaryButton>
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(4),
-              border: _focused ? Border.all(color: p.focus, width: 2) : border,
+              border: border,
             ),
+            foregroundDecoration: _focused
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: p.focus, width: 2),
+                  )
+                : null,
             child: content,
           ),
         ),
@@ -210,7 +216,9 @@ class _AviaryButtonState extends State<AviaryButton>
     return Semantics(
       button: true,
       enabled: _enabled,
+      excludeSemantics: true,
       label: displayLabel,
+      onTap: _enabled ? widget.onPressed : null,
       child: button,
     );
   }

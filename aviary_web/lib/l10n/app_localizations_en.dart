@@ -234,6 +234,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copied => 'Copied';
 
   @override
+  String get copyFailed => 'Select and copy';
+
+  @override
   String get tabReadme => 'Readme';
 
   @override

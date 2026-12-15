@@ -2,6 +2,7 @@ import 'package:aviary_web/src/core/theme/aviary_theme.dart';
 import 'package:aviary_web/src/shared/widgets/aviary_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -112,5 +113,34 @@ void main() {
               .color;
       expect(hoveredBg, AviaryPalette.light.goldfinchHover);
     });
+
+    testWidgets(
+      'keyboard focus draws foregroundDecoration without changing size',
+      (tester) async {
+        await tester.pumpWidget(
+          wrap(AviaryButton(label: 'Approve', onPressed: () {})),
+        );
+
+        final beforeSize = tester.getSize(find.byType(AviaryButton));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+
+        final afterSize = tester.getSize(find.byType(AviaryButton));
+        expect(afterSize, beforeSize);
+
+        final container = tester.widget<Container>(
+          find.descendant(
+            of: find.byType(AviaryButton),
+            matching: find.byType(Container),
+          ),
+        );
+        final fg = container.foregroundDecoration as BoxDecoration?;
+        expect(
+          fg?.border,
+          Border.all(color: AviaryPalette.light.focus, width: 2),
+        );
+      },
+    );
   });
 }
