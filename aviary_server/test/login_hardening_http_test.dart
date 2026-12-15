@@ -584,6 +584,20 @@ class _MemoryMetaStore implements aviary.MetaStore {
   }
 
   @override
+  Future<List<String>> queryPackageNames({
+    required String sort,
+    String? keyword,
+    String? uploader,
+    String? dependency,
+    String? visibility,
+  }) async => const [];
+
+  @override
+  Future<List<aviary.AviaryPackage>> queryPackagesByNames(
+    List<String> names,
+  ) async => const [];
+
+  @override
   Future<void> removeUploader(String name, String email) async {}
 }
 

@@ -25,6 +25,81 @@ class _FakePackageStore extends aviary.PackageStore {
       '/packages/$package/versions/$version.tar.gz';
 }
 
+class _SpyMetaStore extends aviary.MetaStore {
+  _SpyMetaStore(this._inner);
+
+  final aviary.MetaStore _inner;
+  int queryPackagesCalls = 0;
+  final List<int> loadedByNamesCounts = [];
+
+  @override
+  Future<aviary.AviaryPackage?> queryPackage(String name) =>
+      _inner.queryPackage(name);
+
+  @override
+  Future<void> addVersion(String name, aviary.AviaryVersion version) =>
+      _inner.addVersion(name, version);
+
+  @override
+  Future<void> addUploader(String name, String email) =>
+      _inner.addUploader(name, email);
+
+  @override
+  Future<void> removeUploader(String name, String email) =>
+      _inner.removeUploader(name, email);
+
+  @override
+  void increaseDownloads(String name, String version) =>
+      _inner.increaseDownloads(name, version);
+
+  @override
+  Future<void> updatePackageVisibility(String name, String visibility) =>
+      _inner.updatePackageVisibility(name, visibility);
+
+  @override
+  Future<aviary.AviaryQueryResult> queryPackages({
+    required int size,
+    required int page,
+    required String sort,
+    String? keyword,
+    String? uploader,
+    String? dependency,
+    String? visibility,
+  }) {
+    queryPackagesCalls++;
+    return _inner.queryPackages(
+      size: size,
+      page: page,
+      sort: sort,
+      keyword: keyword,
+      uploader: uploader,
+      dependency: dependency,
+      visibility: visibility,
+    );
+  }
+
+  @override
+  Future<List<String>> queryPackageNames({
+    required String sort,
+    String? keyword,
+    String? uploader,
+    String? dependency,
+    String? visibility,
+  }) => _inner.queryPackageNames(
+    sort: sort,
+    keyword: keyword,
+    uploader: uploader,
+    dependency: dependency,
+    visibility: visibility,
+  );
+
+  @override
+  Future<List<aviary.AviaryPackage>> queryPackagesByNames(List<String> names) {
+    loadedByNamesCounts.add(names.length);
+    return _inner.queryPackagesByNames(names);
+  }
+}
+
 void main() {
   late HttpServer server;
   late Uri baseUri;
@@ -297,5 +372,42 @@ void main() {
     final data = (jsonDecode(res.body) as Map)['data'] as Map<String, dynamic>;
     expect(data['count'], 105);
     expect((data['packages'] as List).length, 100);
+  });
+
+  test('bad access value gets 400 when anonymous', () async {
+    final res = await http.get(
+      baseUri.replace(
+        path: '/webapi/packages',
+        queryParameters: {'access': 'bogus'},
+      ),
+    );
+    expect(res.statusCode, 400);
+  });
+
+  test('customer page of size 1 loads only 1 full package record', () async {
+    await metaStore.addVersion('pkg_1', makeVersion('pkg_1', '1.0.0'));
+    await metaStore.addVersion('pkg_2', makeVersion('pkg_2', '1.0.0'));
+    await metaStore.addVersion('pkg_3', makeVersion('pkg_3', '1.0.0'));
+    final customer = await createCustomer('spy@aviary.dev');
+
+    final spy = _SpyMetaStore(metaStore);
+    final spyApp = aviary.App(
+      metaStore: spy,
+      packageStore: _FakePackageStore(),
+      tokenStore: tokenStore,
+    );
+    final spyServer = await spyApp.serve('127.0.0.1', 0);
+    addTearDown(() => spyServer.close(force: true));
+
+    final res = await http.get(
+      Uri.parse('http://127.0.0.1:${spyServer.port}/webapi/packages?size=1'),
+      headers: {'authorization': 'Bearer ${customer.token}'},
+    );
+    expect(res.statusCode, 200);
+    final data = (jsonDecode(res.body) as Map)['data'] as Map<String, dynamic>;
+    expect((data['packages'] as List).length, 1);
+    expect(data['counts'], {'all': 3, 'active': 0, 'requestable': 3});
+    expect(spy.queryPackagesCalls, 0);
+    expect(spy.loadedByNamesCounts, [1]);
   });
 }

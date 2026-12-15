@@ -202,17 +202,12 @@ class PostgreSqlMetaStore extends MetaStore {
     );
   }
 
-  @override
-  Future<AviaryQueryResult> queryPackages({
-    required int size,
-    required int page,
-    required String sort,
+  ({String whereClause, Map<String, dynamic> vars}) _buildPackageFilters({
     String? keyword,
     String? uploader,
     String? dependency,
     String? visibility,
-  }) async {
-    await _ready;
+  }) {
     final clauses = <String>[];
     final vars = <String, dynamic>{};
 
@@ -242,6 +237,28 @@ class PostgreSqlMetaStore extends MetaStore {
     }
 
     final whereClause = clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}';
+    return (whereClause: whereClause, vars: vars);
+  }
+
+  @override
+  Future<AviaryQueryResult> queryPackages({
+    required int size,
+    required int page,
+    required String sort,
+    String? keyword,
+    String? uploader,
+    String? dependency,
+    String? visibility,
+  }) async {
+    await _ready;
+    final filters = _buildPackageFilters(
+      keyword: keyword,
+      uploader: uploader,
+      dependency: dependency,
+      visibility: visibility,
+    );
+    final whereClause = filters.whereClause;
+    final vars = filters.vars;
     final sortField = _resolveSortField(sort);
     final sortDirection = sortField == 'name' ? 'ASC' : 'DESC';
 
@@ -263,6 +280,52 @@ class PostgreSqlMetaStore extends MetaStore {
       ''', substitutionValues: vars);
 
     return AviaryQueryResult(total, rows.map(_rowToPackage).toList());
+  }
+
+  @override
+  Future<List<String>> queryPackageNames({
+    required String sort,
+    String? keyword,
+    String? uploader,
+    String? dependency,
+    String? visibility,
+  }) async {
+    await _ready;
+    final filters = _buildPackageFilters(
+      keyword: keyword,
+      uploader: uploader,
+      dependency: dependency,
+      visibility: visibility,
+    );
+    final sortField = _resolveSortField(sort);
+    final sortDirection = sortField == 'name' ? 'ASC' : 'DESC';
+    final rows = await _db.query('''
+      SELECT name
+      FROM $packageTable
+      ${filters.whereClause}
+      ORDER BY $sortField $sortDirection
+      ''', substitutionValues: filters.vars);
+    return [for (final row in rows) row[0] as String];
+  }
+
+  @override
+  Future<List<AviaryPackage>> queryPackagesByNames(List<String> names) async {
+    if (names.isEmpty) return const [];
+    await _ready;
+    final rows = await _db.query(
+      '''
+      SELECT name, versions, private, uploaders, created_at, updated_at, download, visibility::text
+      FROM $packageTable
+      WHERE name = ANY(@names::text[])
+      ''',
+      substitutionValues: {'names': names},
+    );
+    final byName = <String, AviaryPackage>{};
+    for (final row in rows) {
+      final pkg = _rowToPackage(row);
+      byName[pkg.name] = pkg;
+    }
+    return [for (final name in names) ?byName[name]];
   }
 
   String _resolveSortField(String sort) {

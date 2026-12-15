@@ -22,4 +22,14 @@ abstract class MetaStore {
     String? dependency,
     String? visibility,
   });
+
+  Future<List<String>> queryPackageNames({
+    required String sort,
+    String? keyword,
+    String? uploader,
+    String? dependency,
+    String? visibility,
+  });
+
+  Future<List<AviaryPackage>> queryPackagesByNames(List<String> names);
 }

@@ -1448,12 +1448,14 @@ class App {
         operator != null && !isPrivileged && operator.userId != null;
 
     String? accessFilter;
-    if (isCustomer && params.containsKey('access')) {
+    if (params.containsKey('access')) {
       final rawAccess = params['access']?.trim();
       if (rawAccess != 'active' && rawAccess != 'requestable') {
         return _badRequest('invalid access filter');
       }
-      accessFilter = rawAccess;
+      if (isCustomer) {
+        accessFilter = rawAccess;
+      }
     }
 
     String? requestedVisibility = params['visibility'];
@@ -1483,25 +1485,22 @@ class App {
     }
 
     if (isCustomer && tokenStore != null) {
-      // shortcut: visible catalog loads per customer request; counts and pages
-      // truncate past 10000 packages.
-      final allCatalog = await metaStore.queryPackages(
-        size: 10000,
-        page: 0,
+      final allNames = await metaStore.queryPackageNames(
         sort: sort,
         keyword: keyword,
         uploader: uploader,
         dependency: dependency,
         visibility: visibilityFilter,
       );
-      final statuses = await tokenStore!.accessStatusFor(operator.userId!, [
-        for (final pkg in allCatalog.packages) pkg.name,
-      ]);
+      final statuses = await tokenStore!.accessStatusFor(
+        operator.userId!,
+        allNames,
+      );
 
       var activeCount = 0;
       var requestableCount = 0;
-      for (final pkg in allCatalog.packages) {
-        final status = statuses[pkg.name] ?? 'none';
+      for (final name in allNames) {
+        final status = statuses[name] ?? 'none';
         if (status == 'active') {
           activeCount++;
         } else if (status == 'none') {
@@ -1509,25 +1508,26 @@ class App {
         }
       }
       final counts = ListAccessCounts(
-        all: allCatalog.packages.length,
+        all: allNames.length,
         active: activeCount,
         requestable: requestableCount,
       );
 
-      final filteredPackages = accessFilter == null
-          ? allCatalog.packages
-          : allCatalog.packages.where((pkg) {
-              final status = statuses[pkg.name] ?? 'none';
+      final filteredNames = accessFilter == null
+          ? allNames
+          : allNames.where((name) {
+              final status = statuses[name] ?? 'none';
               return accessFilter == 'active'
                   ? status == 'active'
                   : status == 'none';
             }).toList();
 
-      final start = (page * size).clamp(0, filteredPackages.length);
-      final end = (start + size).clamp(0, filteredPackages.length);
-      final pagePackages = filteredPackages.sublist(start, end);
+      final start = (page * size).clamp(0, filteredNames.length);
+      final end = (start + size).clamp(0, filteredNames.length);
+      final pageNames = filteredNames.sublist(start, end);
+      final pagePackages = await metaStore.queryPackagesByNames(pageNames);
 
-      final data = ListApi(filteredPackages.length, [
+      final data = ListApi(filteredNames.length, [
         for (final package in pagePackages)
           ListApiPackage(
             package.name,
