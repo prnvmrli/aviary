@@ -1,13 +1,15 @@
+import 'package:aviary_api/models.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:aviary_api/models.dart';
 
 import '../../../../core/auth/auth_session.dart';
 import '../../../../core/theme/aviary_theme.dart';
+import '../../../../l10n/app_localizations_ext.dart';
 import '../../../../shared/widgets/app_scaffold.dart';
-import '../../../../shared/widgets/fade_slide_in.dart';
+import '../../../../shared/widgets/aviary_button.dart';
+import '../../../../shared/widgets/register_row.dart';
 import '../../data/packages_repository.dart';
 import '../bloc/package_list_cubit.dart';
 
@@ -56,7 +58,7 @@ class _PackageListPageState extends State<PackageListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final p = context.palette;
 
     return BlocProvider(
       key: ValueKey(
@@ -87,35 +89,24 @@ class _PackageListPageState extends State<PackageListPage> {
                         children: [
                           Icon(
                             Icons.error_outline_rounded,
-                            size: 48,
-                            color: AviaryColors.statusError,
+                            size: 40,
+                            color: p.rust,
                           ),
                           const SizedBox(height: 12),
                           Text(
                             'Failed to load packages',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: isDark
-                                  ? AviaryColors.darkTextPrimary
-                                  : AviaryColors.lightTextPrimary,
-                            ),
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 6),
                           Text(
                             state.message,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: isDark
-                                  ? AviaryColors.darkTextSecondary
-                                  : AviaryColors.lightTextSecondary,
-                            ),
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
                           const SizedBox(height: 16),
-                          ElevatedButton.icon(
-                            onPressed: () => _loadPackages(context),
+                          AviaryButton(
+                            label: 'Try again',
                             icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Try Again'),
+                            onPressed: () => _loadPackages(context),
                           ),
                         ],
                       ),
@@ -129,56 +120,35 @@ class _PackageListPageState extends State<PackageListPage> {
 
                 final data = state.data;
                 final pageCount = (data.count / widget.size).ceil();
+                final isCompact =
+                    MediaQuery.sizeOf(context).width < kCompactWidth;
 
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 32,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isCompact ? 16 : 24,
+                    vertical: isCompact ? 24 : 36,
                   ),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1240),
+                      constraints: const BoxConstraints(maxWidth: 1120),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // 1. Team Access Token & Registry Quickstart Banner
-                          _buildQuickstartBanner(context, isDark),
-                          const SizedBox(height: 32),
-
-                          // 2. Package Catalog Section Header (Filters, Count, Sort)
-                          _buildCatalogHeader(context, data.count, isDark),
-                          const SizedBox(height: 20),
-
-                          // 3. Package Rows
+                          _buildPageHeader(context, isCompact),
+                          const SizedBox(height: 24),
+                          _buildFilterRow(context, data.count, isCompact),
+                          const SizedBox(height: 16),
                           if (data.packages.isEmpty)
-                            _buildEmptyState(context, isDark)
+                            _buildEmptyState(context)
                           else
-                            ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: data.packages.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 16),
-                              itemBuilder: (context, index) {
-                                final package = data.packages[index];
-                                return FadeSlideIn(
-                                  key: ValueKey(package.name),
-                                  duration: Duration(
-                                    milliseconds: 180 + (index * 30),
-                                  ),
-                                  child: _buildPackageCard(
-                                    context,
-                                    package,
-                                    isDark,
-                                  ),
-                                );
-                              },
+                            _buildRegisterTable(
+                              context,
+                              data.packages,
+                              isCompact,
                             ),
-
-                          // 4. Pagination
                           if (pageCount > 1) ...[
-                            const SizedBox(height: 32),
-                            _buildPagination(context, pageCount, isDark),
+                            const SizedBox(height: 28),
+                            _buildPagination(context, pageCount),
                           ],
                         ],
                       ),
@@ -193,764 +163,289 @@ class _PackageListPageState extends State<PackageListPage> {
     );
   }
 
-  Widget _buildQuickstartBanner(BuildContext context, bool isDark) {
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final cardBg = isDark ? AviaryColors.darkCard : AviaryColors.lightCard;
-    final subBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final textPrimary = isDark
-        ? AviaryColors.darkTextPrimary
-        : AviaryColors.lightTextPrimary;
-    final textSecondary = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
+  Widget _buildPageHeader(BuildContext context, bool isCompact) {
+    final l10n = context.l10n;
+    final p = context.palette;
+    final query = widget.searchQuery?.trim();
+    final hasQuery = query != null && query.isNotEmpty;
 
-    final tokenSnippet = widget.authSession.isLoggedIn
-        ? 'avy_live_9f83a••••••••34ef'
-        : 'av_live_••••••••••••••••';
-
-    return Container(
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(24),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isNarrow = constraints.maxWidth < 800;
-
-          final leftCol = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'TEAM ACCESS TOKEN',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
-                      color: textSecondary,
-                    ),
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AviaryColors.statusOperational,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Active (Team scope)',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: AviaryColors.statusOperational,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Container(
-                height: 42,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: subBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: border),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tokenSnippet,
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 12.5,
-                          letterSpacing: 0.5,
-                          color: textPrimary,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      Icons.visibility_outlined,
-                      size: 16,
-                      color: textSecondary,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        const ClipboardData(text: 'avy_live_sample_token'),
-                      );
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Access token copied to clipboard'),
-                          ),
-                        );
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AviaryColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      minimumSize: Size.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      elevation: 0,
-                    ),
-                    icon: const Icon(Icons.content_copy_rounded, size: 14),
-                    label: const Text(
-                      'Copy Token',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  OutlinedButton.icon(
-                    onPressed: () => context.go('/dashboard'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: textPrimary,
-                      side: BorderSide(color: border),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      minimumSize: Size.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    icon: const Icon(Icons.autorenew_rounded, size: 14),
-                    label: const Text(
-                      'Manage',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          );
-
-          final rightCol = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'REGISTRY QUICKSTART',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
-                      color: textSecondary,
-                    ),
-                  ),
-                  Text(
-                    'pub client v3+',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 11,
-                      color: textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Container(
-                height: 42,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF020617)
-                      : const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF1E293B)
-                        : Colors.transparent,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'dart pub token add https://sdk.aviary.dev',
-                        style: const TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 12.5,
-                          color: Color(0xFFA5B4FC),
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const Icon(
-                      Icons.terminal_rounded,
-                      size: 16,
-                      color: Color(0xFF94A3B8),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        const ClipboardData(
-                          text: 'dart pub token add https://sdk.aviary.dev',
-                        ),
-                      );
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('CLI command copied to clipboard'),
-                          ),
-                        );
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AviaryColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      minimumSize: Size.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      elevation: 0,
-                    ),
-                    icon: const Icon(Icons.content_copy_rounded, size: 14),
-                    label: const Text(
-                      'Copy CLI',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Configuration Guide: https://aviary.dev/docs/quickstart',
-                          ),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                    label: const Text(
-                      'Configuration guide',
-                      style: TextStyle(fontSize: 12.5),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          );
-
-          if (isNarrow) {
-            return Column(
-              children: [
-                leftCol,
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Divider(color: border, height: 1),
-                ),
-                rightCol,
-              ],
-            );
-          }
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: leftCol),
-              Container(
-                width: 1,
-                height: 130,
-                color: border,
-                margin: const EdgeInsets.symmetric(horizontal: 28),
-              ),
-              Expanded(child: rightCol),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildCatalogHeader(BuildContext context, int count, bool isDark) {
-    final isPrivileged =
-        widget.authSession.isLoggedIn &&
-        (widget.authSession.isAdmin || widget.authSession.isDeveloper);
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final textPrimary = isDark
-        ? AviaryColors.darkTextPrimary
-        : AviaryColors.lightTextPrimary;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              widget.searchQuery == null || widget.searchQuery!.isEmpty
-                  ? 'Packages'
-                  : 'Search Results',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                letterSpacing: -0.3,
-                color: textPrimary,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF1E1B4B)
-                    : const Color(0xFFEEF2FF),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF3730A3).withValues(alpha: 0.6)
-                      : const Color(0xFFC7D2FE),
-                ),
-              ),
-              child: Text(
-                '$count',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: isDark
-                      ? const Color(0xFF818CF8)
-                      : const Color(0xFF4F46E5),
-                ),
-              ),
-            ),
-          ],
+        Text(
+          hasQuery ? l10n.searchResultsFor(query) : l10n.packagesNav,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: isCompact ? 24 : 36,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+            height: 1.15,
+            color: p.ink,
+          ),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Filter Pills (for developers/admins: All, Catalog, Dependency, Internal)
-            if (isPrivileged) ...[
-              _buildFilterPill(context, 'all', 'All ($count)', isDark),
-              const SizedBox(width: 6),
-              _buildFilterPill(context, 'catalog', 'Catalog', isDark),
-              const SizedBox(width: 6),
-              _buildFilterPill(context, 'dependency', 'Dependency', isDark),
-              const SizedBox(width: 6),
-              _buildFilterPill(context, 'internal', 'Internal', isDark),
-              const SizedBox(width: 14),
-            ],
-
-            // Sort Menu
-            Container(
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: isDark ? AviaryColors.darkCard : AviaryColors.lightCard,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: border),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _selectedSort,
-                  icon: const Icon(Icons.sort_rounded, size: 16),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: textPrimary,
-                  ),
-                  dropdownColor: isDark
-                      ? AviaryColors.darkCard
-                      : AviaryColors.lightCard,
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'updatedAt',
-                      child: Text('Sort: Recently Updated'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'download',
-                      child: Text('Sort: Most Downloaded'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'name',
-                      child: Text('Sort: Alphabetical'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null && value != _selectedSort) {
-                      setState(() => _selectedSort = value);
-                      _loadPackages(context);
-                    }
-                  },
-                ),
-              ),
-            ),
-          ],
+        const SizedBox(height: 8),
+        Text(
+          l10n.packagesSubtitle,
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 15,
+            height: 1.45,
+            color: p.mossInk,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildFilterPill(
-    BuildContext context,
-    String key,
-    String label,
-    bool isDark,
-  ) {
-    final isSelected = _selectedVisibility == key;
-    final activeBg = AviaryColors.primary;
-    final inactiveBg = isDark ? AviaryColors.darkCard : AviaryColors.lightCard;
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final textMuted = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
+  Widget _buildFilterRow(BuildContext context, int count, bool isCompact) {
+    final l10n = context.l10n;
+    final p = context.palette;
+    final isPrivileged =
+        widget.authSession.isLoggedIn &&
+        (widget.authSession.isAdmin || widget.authSession.isDeveloper);
 
-    return InkWell(
-      onTap: () {
-        if (_selectedVisibility != key) {
-          setState(() => _selectedVisibility = key);
-          _loadPackages(context);
-        }
-      },
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: isSelected ? activeBg : inactiveBg,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: isSelected ? activeBg : border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            color: isSelected ? Colors.white : textMuted,
-          ),
-        ),
-      ),
-    );
-  }
+    final filterBar = isPrivileged
+        ? Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: p.leaf,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: p.rule),
+            ),
+            child: Wrap(
+              spacing: 2,
+              runSpacing: 2,
+              children: [
+                _FilterTab(
+                  label: l10n.filterAll(count),
+                  selected: _selectedVisibility == 'all',
+                  onTap: () => _selectVisibility(context, 'all'),
+                ),
+                _FilterTab(
+                  label: l10n.tierCatalog,
+                  selected: _selectedVisibility == 'catalog',
+                  onTap: () => _selectVisibility(context, 'catalog'),
+                ),
+                _FilterTab(
+                  label: l10n.tierDependency,
+                  selected: _selectedVisibility == 'dependency',
+                  onTap: () => _selectVisibility(context, 'dependency'),
+                ),
+                _FilterTab(
+                  label: l10n.tierInternal,
+                  selected: _selectedVisibility == 'internal',
+                  onTap: () => _selectVisibility(context, 'internal'),
+                ),
+              ],
+            ),
+          )
+        : Text(
+            l10n.packageCount(count),
+            style: TextStyle(
+              fontFamily: kUiFontFamily,
+              fontSize: 14,
+              color: p.mossInk,
+            ),
+          );
 
-  Widget _buildPackageCard(
-    BuildContext context,
-    ListApiPackage package,
-    bool isDark,
-  ) {
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final cardBg = isDark ? AviaryColors.darkCard : AviaryColors.lightCard;
-    final textPrimary = isDark
-        ? AviaryColors.darkTextPrimary
-        : AviaryColors.lightTextPrimary;
-    final textSecondary = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
-
-    return Container(
+    final sortDropdown = Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: p.leaf,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: p.rule),
       ),
-      padding: const EdgeInsets.all(22),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isNarrow = constraints.maxWidth < 700;
-
-          final details = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Title, Version, and Visibility Badge
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: () => context.go(
-                        '/packages/${Uri.encodeComponent(package.name)}',
-                      ),
-                      child: Text(
-                        package.name,
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: border),
-                    ),
-                    child: Text(
-                      'v${package.latest}',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 11,
-                        color: textSecondary,
-                      ),
-                    ),
-                  ),
-                  _buildVisibilityBadge(package.visibility, isDark),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // Description
-              Text(
-                package.description ?? 'No package description provided.',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.45,
-                  color: textSecondary,
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Tags & Metadata
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final tag in package.tags.take(3))
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF1E1B4B)
-                            : const Color(0xFFEEF2FF),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                          color: isDark
-                              ? const Color(0xFF3730A3).withValues(alpha: 0.4)
-                              : const Color(0xFFC7D2FE),
-                        ),
-                      ),
-                      child: Text(
-                        tag,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: isDark
-                              ? const Color(0xFF818CF8)
-                              : const Color(0xFF4F46E5),
-                        ),
-                      ),
-                    ),
-                  const Text(' • ', style: TextStyle(color: Colors.grey)),
-                  Text(
-                    'Updated ${_formatDate(package.updatedAt)}',
-                    style: TextStyle(fontSize: 12, color: textSecondary),
-                  ),
-                ],
-              ),
-            ],
-          );
-
-          final actions = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final text =
-                      'dependencies:\n  ${package.name}: ^${package.latest}';
-                  await Clipboard.setData(ClipboardData(text: text));
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Copied ${package.name} pubspec dependency',
-                        ),
-                      ),
-                    );
-                  }
-                },
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: textPrimary,
-                  side: BorderSide(color: border),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  minimumSize: Size.zero,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                icon: const Icon(Icons.copy_all_rounded, size: 15),
-                label: const Text(
-                  'Copy pubspec',
-                  style: TextStyle(fontSize: 12.5),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                onPressed: () => context.go(
-                  '/packages/${Uri.encodeComponent(package.name)}',
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AviaryColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  minimumSize: Size.zero,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  elevation: 0,
-                ),
-                label: const Text(
-                  'View docs',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                ),
-                icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-              ),
-            ],
-          );
-
-          if (isNarrow) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [details, const SizedBox(height: 14), actions],
-            );
-          }
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(child: details),
-              const SizedBox(width: 20),
-              actions,
-            ],
-          );
-        },
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: _selectedSort,
+          icon: Icon(Icons.expand_more, size: 16, color: p.mossInk),
+          style: TextStyle(
+            fontFamily: kUiFontFamily,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: p.ink,
+          ),
+          dropdownColor: p.leaf,
+          items: [
+            DropdownMenuItem(
+              value: 'updatedAt',
+              child: Text(l10n.sortedByLastUpdated),
+            ),
+            const DropdownMenuItem(
+              value: 'download',
+              child: Text('Sorted by downloads'),
+            ),
+            const DropdownMenuItem(
+              value: 'name',
+              child: Text('Sorted alphabetically'),
+            ),
+          ],
+          onChanged: (value) {
+            if (value != null && value != _selectedSort) {
+              setState(() => _selectedSort = value);
+              _loadPackages(context);
+            }
+          },
+        ),
       ),
     );
-  }
 
-  Widget _buildVisibilityBadge(String visibility, bool isDark) {
-    Color bg;
-    Color border;
-    Color textColor;
-    String label;
-    IconData icon;
-
-    switch (visibility) {
-      case 'dependency':
-        bg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
-        border = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-        textColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-        label = 'DEPENDENCY';
-        icon = Icons.link_rounded;
-        break;
-      case 'internal':
-        bg = isDark ? const Color(0xFF2E1065) : const Color(0xFFFAF5FF);
-        border = isDark ? const Color(0xFF581C87) : const Color(0xFFE9D5FF);
-        textColor = isDark ? const Color(0xFFC084FC) : const Color(0xFF7E22CE);
-        label = 'INTERNAL';
-        icon = Icons.lock_outline_rounded;
-        break;
-      case 'catalog':
-      default:
-        bg = isDark ? const Color(0xFF064E3B) : const Color(0xFFECFDF5);
-        border = isDark ? const Color(0xFF065F46) : const Color(0xFFA7F3D0);
-        textColor = isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857);
-        label = 'CATALOG';
-        icon = Icons.verified_rounded;
-        break;
+    if (isCompact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          filterBar,
+          const SizedBox(height: 10),
+          Align(alignment: Alignment.centerLeft, child: sortDropdown),
+        ],
+      );
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [filterBar, sortDropdown],
+    );
+  }
+
+  void _selectVisibility(BuildContext context, String key) {
+    if (_selectedVisibility != key) {
+      setState(() => _selectedVisibility = key);
+      _loadPackages(context);
+    }
+  }
+
+  Widget _buildRegisterTable(
+    BuildContext context,
+    List<ListApiPackage> packages,
+    bool isCompact,
+  ) {
+    final l10n = context.l10n;
+    final p = context.palette;
+
+    if (isCompact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, size: 11, color: textColor),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.5,
-              color: textColor,
+          Divider(color: p.ink, height: 1, thickness: 1),
+          for (final package in packages) _buildCompactRow(context, package),
+        ],
+      );
+    }
+
+    final headerStyle = TextStyle(
+      fontFamily: kUiFontFamily,
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      color: p.mossInk,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: p.ink, width: 1)),
+          ),
+          child: Row(
+            children: [
+              Expanded(child: Text(l10n.columnPackage, style: headerStyle)),
+              const SizedBox(width: 16),
+              SizedBox(
+                width: 100,
+                child: Text(l10n.columnLatest, style: headerStyle),
+              ),
+              const SizedBox(width: 16),
+              SizedBox(width: 110, child: Text('Tier', style: headerStyle)),
+              const SizedBox(width: 16),
+              SizedBox(
+                width: 110,
+                child: Text(l10n.columnUpdated, style: headerStyle),
+              ),
+            ],
+          ),
+        ),
+        for (final package in packages) _buildDesktopRow(context, package),
+      ],
+    );
+  }
+
+  Widget _buildDesktopRow(BuildContext context, ListApiPackage package) {
+    final p = context.palette;
+    final l10n = context.l10n;
+    final description = package.description?.trim();
+
+    return RegisterRow(
+      onTap: () => context.go('/packages/${Uri.encodeComponent(package.name)}'),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  package.name,
+                  style: TextStyle(
+                    fontFamily: kUiFontFamily,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: p.kingfisher,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description != null && description.isNotEmpty
+                      ? description
+                      : l10n.noDescription,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: kUiFontFamily,
+                    fontSize: 14,
+                    height: 1.45,
+                    color: p.mossInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          SizedBox(
+            width: 100,
+            child: Text(
+              package.latest,
+              style: TextStyle(
+                fontFamily: kMonoFontFamily,
+                fontSize: 13,
+                color: p.ink,
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          SizedBox(
+            width: 110,
+            child: Text(
+              _tierLabel(context, package.visibility),
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 13,
+                color: p.ink,
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          SizedBox(
+            width: 110,
+            child: Text(
+              _formatDate(package.updatedAt),
+              style: TextStyle(
+                fontFamily: kUiFontFamily,
+                fontSize: 13,
+                color: p.mossInk,
+              ),
             ),
           ),
         ],
@@ -958,27 +453,105 @@ class _PackageListPageState extends State<PackageListPage> {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, bool isDark) {
-    final textPrimary = isDark
-        ? AviaryColors.darkTextPrimary
-        : AviaryColors.lightTextPrimary;
-    final textSecondary = isDark
-        ? AviaryColors.darkTextSecondary
-        : AviaryColors.lightTextSecondary;
+  Widget _buildCompactRow(BuildContext context, ListApiPackage package) {
+    final p = context.palette;
+    final l10n = context.l10n;
+    final description = package.description?.trim();
+
+    return RegisterRow(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+      onTap: () => context.go('/packages/${Uri.encodeComponent(package.name)}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            package.name,
+            style: TextStyle(
+              fontFamily: kUiFontFamily,
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+              color: p.kingfisher,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            description != null && description.isNotEmpty
+                ? description
+                : l10n.noDescription,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: kUiFontFamily,
+              fontSize: 14,
+              height: 1.45,
+              color: p.mossInk,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                package.latest,
+                style: TextStyle(
+                  fontFamily: kMonoFontFamily,
+                  fontSize: 13,
+                  color: p.ink,
+                ),
+              ),
+              Text(
+                _tierLabel(context, package.visibility),
+                style: TextStyle(
+                  fontFamily: kUiFontFamily,
+                  fontSize: 13,
+                  color: p.ink,
+                ),
+              ),
+              Text(
+                _formatDate(package.updatedAt),
+                style: TextStyle(
+                  fontFamily: kUiFontFamily,
+                  fontSize: 13,
+                  color: p.mossInk,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _tierLabel(BuildContext context, String visibility) {
+    final l10n = context.l10n;
+    switch (visibility) {
+      case 'dependency':
+        return l10n.tierDependency;
+      case 'internal':
+        return l10n.tierInternal;
+      case 'catalog':
+      default:
+        return l10n.tierCatalog;
+    }
+  }
+
+  Widget _buildEmptyState(BuildContext context) {
+    final p = context.palette;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
       alignment: Alignment.center,
       child: Column(
         children: [
-          Icon(Icons.inventory_2_outlined, size: 48, color: textSecondary),
-          const SizedBox(height: 14),
           Text(
             'No packages found',
             style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-              color: textPrimary,
+              fontFamily: kUiFontFamily,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: p.ink,
             ),
           ),
           const SizedBox(height: 6),
@@ -986,75 +559,55 @@ class _PackageListPageState extends State<PackageListPage> {
             widget.searchQuery != null && widget.searchQuery!.isNotEmpty
                 ? 'No packages matching "${widget.searchQuery}" for the selected filter.'
                 : 'No packages found matching the selected visibility filter.',
-            style: TextStyle(fontSize: 13, color: textSecondary),
+            style: TextStyle(
+              fontFamily: kUiFontFamily,
+              fontSize: 14,
+              color: p.mossInk,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 18),
-          OutlinedButton(
+          AviaryButton(
+            label: 'Clear filters',
+            variant: AviaryButtonVariant.outlined,
             onPressed: () {
-              setState(() {
-                _selectedVisibility = 'all';
-              });
+              setState(() => _selectedVisibility = 'all');
               context.go('/packages');
             },
-            child: const Text('Clear Filters'),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildPagination(BuildContext context, int pageCount, bool isDark) {
-    final border = isDark ? AviaryColors.darkBorder : AviaryColors.lightBorder;
-    final activeBg = AviaryColors.primary;
-    final inactiveBg = isDark ? AviaryColors.darkCard : AviaryColors.lightCard;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+  Widget _buildPagination(BuildContext context, int pageCount) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      runSpacing: 6,
       children: [
         for (var index = 0; index < pageCount; index++)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: InkWell(
-              onTap: index == widget.page
-                  ? null
-                  : () {
-                      final query = widget.searchQuery?.trim();
-                      final params = <String, String>{'page': '$index'};
-                      if (query != null && query.isNotEmpty) {
-                        params['q'] = query;
-                      }
-                      context.go(
-                        Uri(
-                          path: '/packages',
-                          queryParameters: params,
-                        ).toString(),
-                      );
-                    },
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: index == widget.page ? activeBg : inactiveBg,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: index == widget.page ? activeBg : border,
-                  ),
-                ),
-                child: Text(
-                  '${index + 1}',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: index == widget.page
-                        ? Colors.white
-                        : (isDark ? Colors.white70 : Colors.black87),
-                  ),
-                ),
-              ),
-            ),
+          AviaryButton(
+            label: '${index + 1}',
+            variant: index == widget.page
+                ? AviaryButtonVariant.primary
+                : AviaryButtonVariant.outlined,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            onPressed: index == widget.page
+                ? null
+                : () {
+                    final query = widget.searchQuery?.trim();
+                    final params = <String, String>{'page': '$index'};
+                    if (query != null && query.isNotEmpty) {
+                      params['q'] = query;
+                    }
+                    context.go(
+                      Uri(
+                        path: '/packages',
+                        queryParameters: params,
+                      ).toString(),
+                    );
+                  },
           ),
       ],
     );
@@ -1072,5 +625,62 @@ class _PackageListPageState extends State<PackageListPage> {
       return '${diff.inMinutes}m ago';
     }
     return 'just now';
+  }
+}
+
+class _FilterTab extends StatefulWidget {
+  const _FilterTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_FilterTab> createState() => _FilterTabState();
+}
+
+class _FilterTabState extends State<_FilterTab> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (event) {
+        if (event.kind == PointerDeviceKind.mouse && !_hovered) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: widget.selected
+                ? p.ink
+                : (_hovered ? p.paper : Colors.transparent),
+            borderRadius: BorderRadius.circular(3),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              fontFamily: kUiFontFamily,
+              fontSize: 13,
+              fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
+              color: widget.selected ? p.paper : p.mossInk,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

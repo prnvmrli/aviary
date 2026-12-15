@@ -1,6 +1,3 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:aviary_api/models.dart';
 import 'package:aviary_web/l10n/app_localizations.dart';
 import 'package:aviary_web/src/core/auth/auth_session.dart';
@@ -11,6 +8,11 @@ import 'package:aviary_web/src/features/admin/data/admin_models.dart';
 import 'package:aviary_web/src/features/admin/data/admin_repository.dart';
 import 'package:aviary_web/src/features/packages/data/packages_repository.dart';
 import 'package:aviary_web/src/features/packages/presentation/pages/package_list_page.dart';
+import 'package:aviary_web/src/shared/widgets/fade_slide_in.dart';
+import 'package:aviary_web/src/shared/widgets/register_row.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 class _MockAuthSession extends AuthSession {
   _MockAuthSession({this.loggedIn = true, this.role = 'admin'})
@@ -120,7 +122,7 @@ void main() {
   ];
 
   testWidgets(
-    'PackageListPage renders quickstart banner, package items with badges, and metadata',
+    'PackageListPage renders register table rows immediately with no FadeSlideIn',
     (tester) async {
       final authSession = _MockAuthSession(loggedIn: true, role: 'admin');
       final repo = _MockPackagesRepository(ListApi(3, samplePackages));
@@ -142,42 +144,27 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Quickstart banner
-      expect(find.text('TEAM ACCESS TOKEN'), findsOneWidget);
-      expect(find.text('REGISTRY QUICKSTART'), findsOneWidget);
-      expect(
-        find.text('dart pub token add https://sdk.aviary.dev'),
-        findsOneWidget,
-      );
-      expect(find.text('Copy Token'), findsOneWidget);
-      expect(find.text('Copy CLI'), findsOneWidget);
+      expect(find.byType(FadeSlideIn), findsNothing);
+      expect(find.byType(RegisterRow), findsNWidgets(3));
 
-      // Package rows
+      // Column headers
+      expect(find.text('Package'), findsOneWidget);
+      expect(find.text('Latest'), findsOneWidget);
+      expect(find.text('Tier'), findsOneWidget);
+      expect(find.text('Updated'), findsOneWidget);
+
+      // Register rows
       expect(find.text('aviary_core'), findsOneWidget);
-      expect(find.text('v2.4.0'), findsOneWidget);
-      expect(find.text('CATALOG'), findsOneWidget);
-
+      expect(find.text('2.4.0'), findsOneWidget);
       expect(find.text('aviary_crypto'), findsOneWidget);
-      expect(find.text('v1.1.0'), findsOneWidget);
-      expect(find.text('INTERNAL'), findsOneWidget);
-
+      expect(find.text('1.1.0'), findsOneWidget);
       expect(find.text('aviary_protobuf'), findsOneWidget);
-      expect(find.text('v0.8.2'), findsOneWidget);
-      expect(find.text('DEPENDENCY'), findsOneWidget);
-
-      // Tags
-      expect(find.text('sdk'), findsOneWidget);
-      expect(find.text('analytics'), findsOneWidget);
-      expect(find.text('security'), findsOneWidget);
-
-      // Actions
-      expect(find.text('Copy pubspec'), findsNWidgets(3));
-      expect(find.text('View docs'), findsNWidgets(3));
+      expect(find.text('0.8.2'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'PackageListPage displays filter pills for privileged users and filters packages on pill click',
+    'PackageListPage displays filter tabs for privileged users and filters packages on click',
     (tester) async {
       final authSession = _MockAuthSession(loggedIn: true, role: 'developer');
       final repo = _MockPackagesRepository(ListApi(3, samplePackages));
@@ -199,14 +186,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Check privileged filter pills exist
-      expect(find.text('All (3)'), findsOneWidget);
-      expect(find.text('Catalog'), findsOneWidget);
-      expect(find.text('Dependency'), findsOneWidget);
-      expect(find.text('Internal'), findsOneWidget);
+      expect(find.text('All 3'), findsOneWidget);
+      expect(find.text('Catalog'), findsNWidgets(2)); // filter tab + row tier
+      expect(find.text('Dependency'), findsNWidgets(2));
+      expect(find.text('Internal'), findsNWidgets(2));
 
-      // Click 'Internal' pill
-      await tester.tap(find.text('Internal'));
+      await tester.tap(find.text('Internal').first);
       await tester.pumpAndSettle();
 
       expect(repo.lastVisibility, 'internal');
@@ -216,7 +201,7 @@ void main() {
     },
   );
 
-  testWidgets('PackageListPage hides filter pills for unprivileged customers', (
+  testWidgets('PackageListPage hides filter tabs for unprivileged customers', (
     tester,
   ) async {
     final authSession = _MockAuthSession(loggedIn: true, role: 'customer');
@@ -239,13 +224,44 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Privileged filter pills should NOT be rendered
-    expect(find.text('Catalog'), findsNothing);
     expect(find.text('Dependency'), findsNothing);
     expect(find.text('Internal'), findsNothing);
-
-    // Catalog package is visible
+    expect(find.text('1 package'), findsOneWidget);
     expect(find.text('aviary_core'), findsOneWidget);
+  });
+
+  testWidgets('PackageListPage renders stacked rows below 720px', (
+    tester,
+  ) async {
+    final authSession = _MockAuthSession(loggedIn: true, role: 'customer');
+    final repo = _MockPackagesRepository(ListApi(1, [samplePackages[0]]));
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(
+        PackageListPage(
+          authSession: authSession,
+          packagesRepository: repo,
+          page: 0,
+          searchQuery: null,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Desktop table headers are hidden on phone.
+    expect(find.text('Latest'), findsNothing);
+    expect(find.text('Tier'), findsNothing);
+    expect(find.text('Updated'), findsNothing);
+
+    expect(find.byType(RegisterRow), findsOneWidget);
+    expect(find.text('aviary_core'), findsOneWidget);
+    expect(find.text('2.4.0'), findsOneWidget);
+    expect(find.text('Catalog'), findsOneWidget);
   });
 
   testWidgets('PackageListPage renders empty state when no packages exist', (
@@ -276,32 +292,6 @@ void main() {
       find.text('No packages found matching the selected visibility filter.'),
       findsOneWidget,
     );
-  });
-
-  testWidgets('PackageListPage renders action buttons on package card', (
-    tester,
-  ) async {
-    final authSession = _MockAuthSession(loggedIn: true, role: 'developer');
-    final repo = _MockPackagesRepository(ListApi(1, [samplePackages[0]]));
-
-    tester.view.physicalSize = const Size(1440, 1100);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(
-      _wrap(
-        PackageListPage(
-          authSession: authSession,
-          packagesRepository: repo,
-          page: 0,
-          searchQuery: null,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Copy pubspec'), findsOneWidget);
-    expect(find.text('View docs'), findsOneWidget);
+    expect(find.text('Clear filters'), findsOneWidget);
   });
 }
