@@ -871,6 +871,44 @@ class PostgreSqlTokenStore implements TokenStore {
   }
 
   @override
+  Future<Map<String, String>> accessStatusFor(
+    int userId,
+    List<String> packageNames,
+  ) async {
+    if (packageNames.isEmpty) return const {};
+    await _ready;
+    final rows = await _db.query(
+      '''
+      SELECT
+        p.name,
+        EXISTS (
+          SELECT 1 FROM customer_subscriptions cs
+          WHERE cs.user_id = @userId
+            AND (cs.package_name = p.name OR cs.package_name = '*')
+            AND cs.status = 'active'
+            AND (cs.expires_at IS NULL OR cs.expires_at > NOW())
+        ) AS is_active,
+        EXISTS (
+          SELECT 1 FROM access_requests ar
+          WHERE ar.user_id = @userId
+            AND ar.package_name = p.name
+            AND ar.status = 'pending'
+        ) AS is_requested
+      FROM UNNEST(@packageNames::text[]) AS p(name)
+      ''',
+      substitutionValues: {'userId': userId, 'packageNames': packageNames},
+    );
+    final result = <String, String>{};
+    for (final row in rows) {
+      final name = row[0] as String;
+      final isActive = row[1] as bool;
+      final isRequested = row[2] as bool;
+      result[name] = isActive ? 'active' : (isRequested ? 'requested' : 'none');
+    }
+    return result;
+  }
+
+  @override
   Future<bool> hasAnyActiveSubscription(int userId) async {
     await _ready;
     final rows = await _db.query(

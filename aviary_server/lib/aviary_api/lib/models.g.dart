@@ -6,16 +6,34 @@ part of 'models.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
+ListAccessCounts _$ListAccessCountsFromJson(Map<String, dynamic> json) =>
+    ListAccessCounts(
+      all: (json['all'] as num).toInt(),
+      active: (json['active'] as num).toInt(),
+      requestable: (json['requestable'] as num).toInt(),
+    );
+
+Map<String, dynamic> _$ListAccessCountsToJson(ListAccessCounts instance) =>
+    <String, dynamic>{
+      'all': instance.all,
+      'active': instance.active,
+      'requestable': instance.requestable,
+    };
+
 ListApi _$ListApiFromJson(Map<String, dynamic> json) => ListApi(
   (json['count'] as num).toInt(),
   (json['packages'] as List<dynamic>)
       .map((e) => ListApiPackage.fromJson(e as Map<String, dynamic>))
       .toList(),
+  counts: json['counts'] == null
+      ? null
+      : ListAccessCounts.fromJson(json['counts'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$ListApiToJson(ListApi instance) => <String, dynamic>{
   'count': instance.count,
-  'packages': instance.packages,
+  'packages': instance.packages.map((e) => e.toJson()).toList(),
+  'counts': ?instance.counts?.toJson(),
 };
 
 ListApiPackage _$ListApiPackageFromJson(Map<String, dynamic> json) =>
@@ -26,6 +44,7 @@ ListApiPackage _$ListApiPackageFromJson(Map<String, dynamic> json) =>
       json['latest'] as String,
       DateTime.parse(json['updatedAt'] as String),
       visibility: json['visibility'] as String? ?? 'catalog',
+      access: json['access'] as String?,
     );
 
 Map<String, dynamic> _$ListApiPackageToJson(ListApiPackage instance) =>
@@ -36,6 +55,7 @@ Map<String, dynamic> _$ListApiPackageToJson(ListApiPackage instance) =>
       'latest': instance.latest,
       'updatedAt': instance.updatedAt.toIso8601String(),
       'visibility': instance.visibility,
+      'access': ?instance.access,
     };
 
 DetailViewVersion _$DetailViewVersionFromJson(Map<String, dynamic> json) =>

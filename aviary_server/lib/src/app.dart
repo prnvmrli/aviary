@@ -1432,8 +1432,9 @@ class App {
   @Route.get('/webapi/packages')
   Future<shelf.Response> getPackages(shelf.Request req) async {
     var params = req.requestedUri.queryParameters;
-    var size = int.tryParse(params['size'] ?? '') ?? 10;
+    var size = (int.tryParse(params['size'] ?? '') ?? 10).clamp(1, 100);
     var page = int.tryParse(params['page'] ?? '') ?? 0;
+    if (page < 0) page = 0;
     var sort = params['sort'] ?? 'download';
     var q = params['q'];
 
@@ -1443,6 +1444,17 @@ class App {
         (operator.canPublish ||
             operator.role == 'admin' ||
             operator.role == 'developer');
+    final isCustomer =
+        operator != null && !isPrivileged && operator.userId != null;
+
+    String? accessFilter;
+    if (isCustomer && params.containsKey('access')) {
+      final rawAccess = params['access']?.trim();
+      if (rawAccess != 'active' && rawAccess != 'requestable') {
+        return _badRequest('invalid access filter');
+      }
+      accessFilter = rawAccess;
+    }
 
     String? requestedVisibility = params['visibility'];
     String? visibilityFilter;
@@ -1468,6 +1480,65 @@ class App {
       dependency = q.substring(11).trim();
     } else {
       keyword = q;
+    }
+
+    if (isCustomer && tokenStore != null) {
+      final allCatalog = await metaStore.queryPackages(
+        size: 10000,
+        page: 0,
+        sort: sort,
+        keyword: keyword,
+        uploader: uploader,
+        dependency: dependency,
+        visibility: visibilityFilter,
+      );
+      final statuses = await tokenStore!.accessStatusFor(operator.userId!, [
+        for (final pkg in allCatalog.packages) pkg.name,
+      ]);
+
+      var activeCount = 0;
+      var requestableCount = 0;
+      for (final pkg in allCatalog.packages) {
+        final status = statuses[pkg.name] ?? 'none';
+        if (status == 'active') {
+          activeCount++;
+        } else {
+          requestableCount++;
+        }
+      }
+      final counts = ListAccessCounts(
+        all: allCatalog.packages.length,
+        active: activeCount,
+        requestable: requestableCount,
+      );
+
+      final filteredPackages = accessFilter == null
+          ? allCatalog.packages
+          : allCatalog.packages.where((pkg) {
+              final status = statuses[pkg.name] ?? 'none';
+              return accessFilter == 'active'
+                  ? status == 'active'
+                  : status != 'active';
+            }).toList();
+
+      final start = (page * size).clamp(0, filteredPackages.length);
+      final end = (start + size).clamp(0, filteredPackages.length);
+      final pagePackages = filteredPackages.sublist(start, end);
+
+      final data = ListApi(filteredPackages.length, [
+        for (final package in pagePackages)
+          ListApiPackage(
+            package.name,
+            package.versions.last.pubspec['description'] as String?,
+            getPackageTags(package.versions.last.pubspec),
+            package.versions.last.version,
+            package.updatedAt,
+            visibility: package.visibility,
+            access: statuses[package.name] ?? 'none',
+          ),
+      ], counts: counts);
+
+      return _okWithJson({'data': data.toJson()});
     }
 
     final result = await metaStore.queryPackages(

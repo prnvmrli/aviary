@@ -3,11 +3,31 @@ import 'package:json_annotation/json_annotation.dart';
 part 'models.g.dart';
 
 @JsonSerializable()
+class ListAccessCounts {
+  int all;
+  int active;
+  int requestable;
+
+  ListAccessCounts({
+    required this.all,
+    required this.active,
+    required this.requestable,
+  });
+
+  factory ListAccessCounts.fromJson(Map<String, dynamic> map) =>
+      _$ListAccessCountsFromJson(map);
+  Map<String, dynamic> toJson() => _$ListAccessCountsToJson(this);
+}
+
+@JsonSerializable(explicitToJson: true)
 class ListApi {
   int count;
   List<ListApiPackage> packages;
 
-  ListApi(this.count, this.packages);
+  @JsonKey(includeIfNull: false)
+  ListAccessCounts? counts;
+
+  ListApi(this.count, this.packages, {this.counts});
 
   factory ListApi.fromJson(Map<String, dynamic> map) => _$ListApiFromJson(map);
   Map<String, dynamic> toJson() => _$ListApiToJson(this);
@@ -22,6 +42,9 @@ class ListApiPackage {
   DateTime updatedAt;
   String visibility;
 
+  @JsonKey(includeIfNull: false)
+  String? access;
+
   ListApiPackage(
     this.name,
     this.description,
@@ -29,6 +52,7 @@ class ListApiPackage {
     this.latest,
     this.updatedAt, {
     this.visibility = 'catalog',
+    this.access,
   });
 
   factory ListApiPackage.fromJson(Map<String, dynamic> map) =>
