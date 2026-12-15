@@ -795,6 +795,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear filters'**
   String get clearFilters;
+
+  /// No description provided for @requestAccessSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit an access entitlement request to your workspace administrator.'**
+  String get requestAccessSubtitle;
+
+  /// No description provided for @notesOptionalLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes (optional)'**
+  String get notesOptionalLabel;
+
+  /// No description provided for @notesOptionalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g., Required for client migration'**
+  String get notesOptionalHint;
+
+  /// No description provided for @submitRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit request'**
+  String get submitRequest;
+
+  /// No description provided for @requestSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Access request submitted for {package}'**
+  String requestSubmitted(Object package);
+
+  /// No description provided for @requestSubmitFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to submit access request'**
+  String get requestSubmitFailed;
+
+  /// No description provided for @packageLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load package'**
+  String get packageLoadFailed;
+
+  /// No description provided for @publishedRelative.
+  ///
+  /// In en, this message translates to:
+  /// **'Published {when}'**
+  String publishedRelative(Object when);
+
+  /// No description provided for @noReadme.
+  ///
+  /// In en, this message translates to:
+  /// **'No readme provided for {package}.'**
+  String noReadme(Object package);
+
+  /// No description provided for @noChangelog.
+  ///
+  /// In en, this message translates to:
+  /// **'No changelog provided for {package}.'**
+  String noChangelog(Object package);
+
+  /// No description provided for @platformTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform team'**
+  String get platformTeam;
+
+  /// No description provided for @firstTimeTokenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'First time on this machine? Add your token once with dart pub token add {url}'**
+  String firstTimeTokenHint(Object url);
+
+  /// No description provided for @tokenHelpPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens can download and publish packages.'**
+  String get tokenHelpPublish;
+
+  /// No description provided for @tokenHelpDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download-only token. Requires an active subscription.'**
+  String get tokenHelpDownload;
+
+  /// No description provided for @adminNoTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'No tokens yet.'**
+  String get adminNoTokens;
+
+  /// No description provided for @userDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'{id} disabled'**
+  String userDisabled(Object id);
+
+  /// No description provided for @approveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to approve access request.'**
+  String get approveFailed;
+
+  /// No description provided for @declineFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to decline access request.'**
+  String get declineFailed;
+
+  /// No description provided for @visibilityUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to update package visibility.'**
+  String get visibilityUpdateFailed;
+
+  /// No description provided for @revokeConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke {name}?'**
+  String revokeConfirmTitle(Object name);
+
+  /// No description provided for @revokeConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Anything using this token stops working right away.'**
+  String get revokeConfirmBody;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
 }
 
 class _AppLocalizationsDelegate

@@ -219,5 +219,62 @@
   "tryAgain": "Try again",
   "sortedByDownloads": "Sorted by downloads",
   "sortedByName": "Sorted alphabetically",
-  "clearFilters": "Clear filters"
+  "clearFilters": "Clear filters",
+  "requestAccessSubtitle": "Submit an access entitlement request to your workspace administrator.",
+  "notesOptionalLabel": "Notes (optional)",
+  "notesOptionalHint": "e.g., Required for client migration",
+  "submitRequest": "Submit request",
+  "requestSubmitted": "Access request submitted for {package}",
+  "@requestSubmitted": {
+    "placeholders": {
+      "package": {}
+    }
+  },
+  "requestSubmitFailed": "Failed to submit access request",
+  "packageLoadFailed": "Failed to load package",
+  "publishedRelative": "Published {when}",
+  "@publishedRelative": {
+    "placeholders": {
+      "when": {}
+    }
+  },
+  "noReadme": "No readme provided for {package}.",
+  "@noReadme": {
+    "placeholders": {
+      "package": {}
+    }
+  },
+  "noChangelog": "No changelog provided for {package}.",
+  "@noChangelog": {
+    "placeholders": {
+      "package": {}
+    }
+  },
+  "platformTeam": "Platform team",
+  "firstTimeTokenHint": "First time on this machine? Add your token once with dart pub token add {url}",
+  "@firstTimeTokenHint": {
+    "placeholders": {
+      "url": {}
+    }
+  },
+  "tokenHelpPublish": "Tokens can download and publish packages.",
+  "tokenHelpDownload": "Download-only token. Requires an active subscription.",
+  "adminNoTokens": "No tokens yet.",
+  "userDisabled": "{id} disabled",
+  "@userDisabled": {
+    "placeholders": {
+      "id": {}
+    }
+  },
+  "approveFailed": "Failed to approve access request.",
+  "declineFailed": "Failed to decline access request.",
+  "visibilityUpdateFailed": "Failed to update package visibility.",
+  "revokeConfirmTitle": "Revoke {name}?",
+  "@revokeConfirmTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "revokeConfirmBody": "Anything using this token stops working right away.",
+  "cancel": "Cancel"
 }

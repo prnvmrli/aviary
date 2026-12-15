@@ -426,4 +426,87 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearFilters => 'Clear filters';
+
+  @override
+  String get requestAccessSubtitle =>
+      'Submit an access entitlement request to your workspace administrator.';
+
+  @override
+  String get notesOptionalLabel => 'Notes (optional)';
+
+  @override
+  String get notesOptionalHint => 'e.g., Required for client migration';
+
+  @override
+  String get submitRequest => 'Submit request';
+
+  @override
+  String requestSubmitted(Object package) {
+    return 'Access request submitted for $package';
+  }
+
+  @override
+  String get requestSubmitFailed => 'Failed to submit access request';
+
+  @override
+  String get packageLoadFailed => 'Failed to load package';
+
+  @override
+  String publishedRelative(Object when) {
+    return 'Published $when';
+  }
+
+  @override
+  String noReadme(Object package) {
+    return 'No readme provided for $package.';
+  }
+
+  @override
+  String noChangelog(Object package) {
+    return 'No changelog provided for $package.';
+  }
+
+  @override
+  String get platformTeam => 'Platform team';
+
+  @override
+  String firstTimeTokenHint(Object url) {
+    return 'First time on this machine? Add your token once with dart pub token add $url';
+  }
+
+  @override
+  String get tokenHelpPublish => 'Tokens can download and publish packages.';
+
+  @override
+  String get tokenHelpDownload =>
+      'Download-only token. Requires an active subscription.';
+
+  @override
+  String get adminNoTokens => 'No tokens yet.';
+
+  @override
+  String userDisabled(Object id) {
+    return '$id disabled';
+  }
+
+  @override
+  String get approveFailed => 'Failed to approve access request.';
+
+  @override
+  String get declineFailed => 'Failed to decline access request.';
+
+  @override
+  String get visibilityUpdateFailed => 'Failed to update package visibility.';
+
+  @override
+  String revokeConfirmTitle(Object name) {
+    return 'Revoke $name?';
+  }
+
+  @override
+  String get revokeConfirmBody =>
+      'Anything using this token stops working right away.';
+
+  @override
+  String get cancel => 'Cancel';
 }
