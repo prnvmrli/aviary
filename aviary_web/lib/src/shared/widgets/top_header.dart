@@ -160,14 +160,14 @@ class _TopHeaderState extends State<TopHeader> {
       ),
       child: SafeArea(
         bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: isCompact ? 16 : 24,
-                vertical: 12,
-              ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isCompact ? 16 : 24,
+            vertical: 12,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
               child: isCompact
                   ? _buildCompactLayout(context)
                   : _buildDesktopLayout(context),

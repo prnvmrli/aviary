@@ -104,7 +104,7 @@ class _PackageListPageState extends State<PackageListPage> {
                           ),
                           const SizedBox(height: 16),
                           AviaryButton(
-                            label: 'Try again',
+                            label: context.l10n.tryAgain,
                             icon: const Icon(Icons.refresh_rounded, size: 16),
                             onPressed: () => _loadPackages(context),
                           ),
@@ -243,7 +243,7 @@ class _PackageListPageState extends State<PackageListPage> {
             l10n.packageCount(count),
             style: TextStyle(
               fontFamily: kUiFontFamily,
-              fontSize: 14,
+              fontSize: 15,
               color: p.mossInk,
             ),
           );
@@ -272,19 +272,15 @@ class _PackageListPageState extends State<PackageListPage> {
               value: 'updatedAt',
               child: Text(l10n.sortedByLastUpdated),
             ),
-            const DropdownMenuItem(
+            DropdownMenuItem(
               value: 'download',
-              child: Text('Sorted by downloads'),
+              child: Text(l10n.sortedByDownloads),
             ),
-            const DropdownMenuItem(
-              value: 'name',
-              child: Text('Sorted alphabetically'),
-            ),
+            DropdownMenuItem(value: 'name', child: Text(l10n.sortedByName)),
           ],
           onChanged: (value) {
             if (value != null && value != _selectedSort) {
               setState(() => _selectedSort = value);
-              _loadPackages(context);
             }
           },
         ),
@@ -312,7 +308,6 @@ class _PackageListPageState extends State<PackageListPage> {
   void _selectVisibility(BuildContext context, String key) {
     if (_selectedVisibility != key) {
       setState(() => _selectedVisibility = key);
-      _loadPackages(context);
     }
   }
 
@@ -390,7 +385,7 @@ class _PackageListPageState extends State<PackageListPage> {
                   package.name,
                   style: TextStyle(
                     fontFamily: kUiFontFamily,
-                    fontSize: 15,
+                    fontSize: 18,
                     fontWeight: FontWeight.w500,
                     color: p.kingfisher,
                   ),
@@ -404,7 +399,7 @@ class _PackageListPageState extends State<PackageListPage> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: kUiFontFamily,
-                    fontSize: 14,
+                    fontSize: 15,
                     height: 1.45,
                     color: p.mossInk,
                   ),
@@ -419,7 +414,7 @@ class _PackageListPageState extends State<PackageListPage> {
               package.latest,
               style: TextStyle(
                 fontFamily: kMonoFontFamily,
-                fontSize: 13,
+                fontSize: 15,
                 color: p.ink,
               ),
             ),
@@ -431,7 +426,7 @@ class _PackageListPageState extends State<PackageListPage> {
               _tierLabel(context, package.visibility),
               style: TextStyle(
                 fontFamily: kUiFontFamily,
-                fontSize: 13,
+                fontSize: 15,
                 color: p.ink,
               ),
             ),
@@ -443,7 +438,7 @@ class _PackageListPageState extends State<PackageListPage> {
               _formatDate(package.updatedAt),
               style: TextStyle(
                 fontFamily: kUiFontFamily,
-                fontSize: 13,
+                fontSize: 15,
                 color: p.mossInk,
               ),
             ),
@@ -468,7 +463,7 @@ class _PackageListPageState extends State<PackageListPage> {
             package.name,
             style: TextStyle(
               fontFamily: kUiFontFamily,
-              fontSize: 16,
+              fontSize: 18,
               fontWeight: FontWeight.w500,
               color: p.kingfisher,
             ),
@@ -482,7 +477,7 @@ class _PackageListPageState extends State<PackageListPage> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: kUiFontFamily,
-              fontSize: 14,
+              fontSize: 15,
               height: 1.45,
               color: p.mossInk,
             ),
@@ -497,7 +492,7 @@ class _PackageListPageState extends State<PackageListPage> {
                 package.latest,
                 style: TextStyle(
                   fontFamily: kMonoFontFamily,
-                  fontSize: 13,
+                  fontSize: 15,
                   color: p.ink,
                 ),
               ),
@@ -505,7 +500,7 @@ class _PackageListPageState extends State<PackageListPage> {
                 _tierLabel(context, package.visibility),
                 style: TextStyle(
                   fontFamily: kUiFontFamily,
-                  fontSize: 13,
+                  fontSize: 15,
                   color: p.ink,
                 ),
               ),
@@ -513,7 +508,7 @@ class _PackageListPageState extends State<PackageListPage> {
                 _formatDate(package.updatedAt),
                 style: TextStyle(
                   fontFamily: kUiFontFamily,
-                  fontSize: 13,
+                  fontSize: 15,
                   color: p.mossInk,
                 ),
               ),
@@ -561,14 +556,14 @@ class _PackageListPageState extends State<PackageListPage> {
                 : 'No packages found matching the selected visibility filter.',
             style: TextStyle(
               fontFamily: kUiFontFamily,
-              fontSize: 14,
+              fontSize: 15,
               color: p.mossInk,
             ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 18),
           AviaryButton(
-            label: 'Clear filters',
+            label: context.l10n.clearFilters,
             variant: AviaryButtonVariant.outlined,
             onPressed: () {
               setState(() => _selectedVisibility = 'all');
@@ -581,34 +576,50 @@ class _PackageListPageState extends State<PackageListPage> {
   }
 
   Widget _buildPagination(BuildContext context, int pageCount) {
+    final p = context.palette;
+
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 6,
       runSpacing: 6,
       children: [
         for (var index = 0; index < pageCount; index++)
-          AviaryButton(
-            label: '${index + 1}',
-            variant: index == widget.page
-                ? AviaryButtonVariant.primary
-                : AviaryButtonVariant.outlined,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            onPressed: index == widget.page
-                ? null
-                : () {
-                    final query = widget.searchQuery?.trim();
-                    final params = <String, String>{'page': '$index'};
-                    if (query != null && query.isNotEmpty) {
-                      params['q'] = query;
-                    }
-                    context.go(
-                      Uri(
-                        path: '/packages',
-                        queryParameters: params,
-                      ).toString(),
-                    );
-                  },
-          ),
+          if (index == widget.page)
+            Container(
+              constraints: const BoxConstraints(minHeight: 38),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: p.leaf,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: p.ink, width: 1.5),
+              ),
+              child: Text(
+                '${index + 1}',
+                style: TextStyle(
+                  fontFamily: kUiFontFamily,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: p.ink,
+                  height: 1.2,
+                ),
+              ),
+            )
+          else
+            AviaryButton(
+              label: '${index + 1}',
+              variant: AviaryButtonVariant.outlined,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              onPressed: () {
+                final query = widget.searchQuery?.trim();
+                final params = <String, String>{'page': '$index'};
+                if (query != null && query.isNotEmpty) {
+                  params['q'] = query;
+                }
+                context.go(
+                  Uri(path: '/packages', queryParameters: params).toString(),
+                );
+              },
+            ),
       ],
     );
   }
