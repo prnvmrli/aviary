@@ -281,5 +281,6 @@
   "hidePassword": "Hide password",
   "accountRoleAdmin": "Admin account",
   "accountRoleDeveloper": "Developer account",
-  "accountRoleCustomer": "Customer account"
+  "accountRoleCustomer": "Customer account",
+  "footerName": "Aviary private registry"
 }

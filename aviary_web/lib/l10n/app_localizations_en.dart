@@ -524,4 +524,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountRoleCustomer => 'Customer account';
+
+  @override
+  String get footerName => 'Aviary private registry';
 }

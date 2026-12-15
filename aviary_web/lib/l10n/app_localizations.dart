@@ -957,6 +957,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Customer account'**
   String get accountRoleCustomer;
+
+  /// No description provided for @footerName.
+  ///
+  /// In en, this message translates to:
+  /// **'Aviary private registry'**
+  String get footerName;
 }
 
 class _AppLocalizationsDelegate
