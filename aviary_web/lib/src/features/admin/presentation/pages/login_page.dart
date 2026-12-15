@@ -22,6 +22,7 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  bool _passwordHidden = true;
 
   @override
   void dispose() {
@@ -121,8 +122,25 @@ class _LoginPageState extends State<LoginPage> {
                         TextField(
                           controller: _passwordController,
                           onChanged: cubit.onPasswordChanged,
-                          obscureText: true,
+                          obscureText: _passwordHidden,
                           textInputAction: TextInputAction.done,
+                          decoration: InputDecoration(
+                            suffixIcon: IconButton(
+                              tooltip: _passwordHidden
+                                  ? l10n.showPassword
+                                  : l10n.hidePassword,
+                              icon: Icon(
+                                _passwordHidden
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                size: 18,
+                                color: p.mossInk,
+                              ),
+                              onPressed: () => setState(
+                                () => _passwordHidden = !_passwordHidden,
+                              ),
+                            ),
+                          ),
                           autofillHints: const [AutofillHints.password],
                           onSubmitted: (_) => cubit.login(),
                           style: TextStyle(

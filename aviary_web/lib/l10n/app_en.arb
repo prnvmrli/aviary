@@ -276,5 +276,7 @@
     }
   },
   "revokeConfirmBody": "Anything using this token stops working right away.",
-  "cancel": "Cancel"
+  "cancel": "Cancel",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password"
 }

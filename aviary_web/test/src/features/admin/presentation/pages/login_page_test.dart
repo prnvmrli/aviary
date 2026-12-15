@@ -108,6 +108,37 @@ void main() {
     expect(authSession.lastEmail, isNull);
   });
 
+  testWidgets('LoginPage eye button shows and hides the password', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(LoginPage(authSession: _MockAuthSession(), from: null)),
+    );
+    await tester.pumpAndSettle();
+
+    bool passwordObscured() =>
+        tester.widget<TextField>(find.byType(TextField).last).obscureText;
+
+    expect(passwordObscured(), isTrue);
+    expect(find.byTooltip('Show password'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+
+    expect(passwordObscured(), isFalse);
+    expect(find.byTooltip('Hide password'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pump();
+
+    expect(passwordObscured(), isTrue);
+  });
+
   testWidgets('LoginPage submits email and password to AuthSession', (
     tester,
   ) async {
