@@ -1,25 +1,22 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:aviary_web/l10n/app_localizations.dart';
 import 'package:aviary_web/src/core/auth/auth_session.dart';
 import 'package:aviary_web/src/core/network/api_client.dart';
 import 'package:aviary_web/src/core/theme/aviary_theme.dart';
 import 'package:aviary_web/src/core/theme/theme_cubit.dart';
 import 'package:aviary_web/src/features/admin/presentation/pages/login_page.dart';
+import 'package:aviary_web/src/shared/widgets/aviary_button.dart';
+import 'package:aviary_web/src/shared/widgets/aviary_logo.dart';
+import 'package:aviary_web/src/shared/widgets/fade_slide_in.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 class _MockAuthSession extends AuthSession {
-  _MockAuthSession() : super(ApiClient());
+  _MockAuthSession({this.succeed = true}) : super(ApiClient());
 
-  String? lastToken;
+  final bool succeed;
   String? lastEmail;
   String? lastPassword;
-
-  @override
-  Future<bool> loginWithToken(String token) async {
-    lastToken = token;
-    return true;
-  }
 
   @override
   Future<bool> loginWithPassword({
@@ -28,11 +25,11 @@ class _MockAuthSession extends AuthSession {
   }) async {
     lastEmail = email;
     lastPassword = password;
-    return true;
+    return succeed;
   }
 }
 
-Widget _wrap(Widget child, {required AuthSession authSession}) {
+Widget _wrap(Widget child, {ThemeMode mode = ThemeMode.light}) {
   return BlocProvider(
     create: (_) => ThemeCubit(),
     child: MaterialApp(
@@ -40,91 +37,111 @@ Widget _wrap(Widget child, {required AuthSession authSession}) {
       supportedLocales: AppLocalizations.supportedLocales,
       theme: AviaryTheme.light(),
       darkTheme: AviaryTheme.dark(),
+      themeMode: mode,
       home: child,
     ),
   );
 }
 
 void main() {
-  testWidgets('LoginPage renders monogram, title, and token form by default', (
+  testWidgets(
+    'LoginPage renders mark, title, email/password fields, and Sign in without FadeSlideIn',
+    (tester) async {
+      final authSession = _MockAuthSession();
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        _wrap(LoginPage(authSession: authSession, from: null)),
+      );
+      await tester.pump();
+
+      expect(find.byType(FadeSlideIn), findsNothing);
+      expect(find.byType(AviaryLogoMark), findsOneWidget);
+      expect(find.text('Sign in to Aviary'), findsOneWidget);
+      expect(
+        find.text('Use the account your registry admin set up for you.'),
+        findsOneWidget,
+      );
+      expect(find.text('Email'), findsOneWidget);
+      expect(find.text('Password'), findsOneWidget);
+      expect(find.byType(AviaryButton), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(
+        find.text(
+          'Forgot your password or need an account? Ask your registry admin.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('LoginPage shows error when submitting empty credentials', (
     tester,
   ) async {
     final authSession = _MockAuthSession();
-    await tester.binding.setSurfaceSize(const Size(1280, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(LoginPage(authSession: authSession, from: null)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter both email and password.'), findsOneWidget);
+    expect(authSession.lastEmail, isNull);
+  });
+
+  testWidgets('LoginPage submits email and password to AuthSession', (
+    tester,
+  ) async {
+    final authSession = _MockAuthSession(succeed: false);
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _wrap(LoginPage(authSession: authSession, from: null)),
+    );
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'priya@northwind.capital');
+    await tester.enterText(fields.at(1), 'secret123');
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(authSession.lastEmail, equals('priya@northwind.capital'));
+    expect(authSession.lastPassword, equals('secret123'));
+    expect(find.text('Invalid email or password.'), findsOneWidget);
+  });
+
+  testWidgets('LoginPage renders cleanly at 390px and in dark mode', (
+    tester,
+  ) async {
+    final authSession = _MockAuthSession();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
       _wrap(
         LoginPage(authSession: authSession, from: null),
-        authSession: authSession,
+        mode: ThemeMode.dark,
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Sign in to Aviary'), findsOneWidget);
-    expect(
-      find.text(
-        "Access your organization's private Dart & Flutter SDK packages.",
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('PERSONAL OR DEPLOY TOKEN'), findsOneWidget);
-    expect(find.text('CLI / CI-CD'), findsOneWidget);
-    expect(find.text('Authenticate with Token'), findsOneWidget);
-    expect(find.text('dart pub token add'), findsOneWidget);
-  });
-
-  testWidgets('LoginPage switches between Token and Password tabs', (
-    tester,
-  ) async {
-    final authSession = _MockAuthSession();
-    await tester.binding.setSurfaceSize(const Size(1280, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _wrap(
-        LoginPage(authSession: authSession, from: null),
-        authSession: authSession,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Tap on Email & Password tab
-    await tester.tap(find.text('Email & Password'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('ACCOUNT EMAIL'), findsOneWidget);
-    expect(find.text('PASSWORD'), findsOneWidget);
-    expect(find.text('Sign In with Password'), findsOneWidget);
-
-    // Tap back to Access Token
-    await tester.tap(find.text('Access Token'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('PERSONAL OR DEPLOY TOKEN'), findsOneWidget);
-  });
-
-  testWidgets('LoginPage shows error when submitting empty token', (
-    tester,
-  ) async {
-    final authSession = _MockAuthSession();
-    await tester.binding.setSurfaceSize(const Size(1280, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _wrap(
-        LoginPage(authSession: authSession, from: null),
-        authSession: authSession,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Authenticate with Token'));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.text('Please enter your personal or deploy access token.'),
-      findsOneWidget,
-    );
+    expect(find.text('Sign in'), findsOneWidget);
   });
 }
