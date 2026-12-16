@@ -1,8 +1,10 @@
 import 'package:aviary_web/src/core/theme/aviary_theme.dart';
 import 'package:flutter/material.dart';
 
-/// The "A" mark: ink on goldfinch, no gradient or shadow. Drawn from the
-/// mock's 28px tile (radius 25%), so the glyph fills it the same way.
+/// The birdcage mark as an app-icon tile: an ink cage and keyhole on a
+/// goldfinch tile (T13; source SVGs in assets/branding/ and
+/// docs/design/logo/). Below 24px it draws the simplified cut (no bars,
+/// heavier strokes) so it still reads as a cage.
 class AviaryLogoMark extends StatelessWidget {
   const AviaryLogoMark({this.size = 32, super.key});
 
@@ -16,53 +18,78 @@ class AviaryLogoMark extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: p.goldfinch,
-        borderRadius: BorderRadius.circular(size * 0.25),
+        borderRadius: BorderRadius.circular(size * 56 / 256),
       ),
-      child: CustomPaint(painter: _AviaryMarkPainter(color: p.onGoldfinch)),
+      child: CustomPaint(
+        painter: _BirdcagePainter(color: p.onGoldfinch, simplified: size < 24),
+      ),
     );
   }
 }
 
-class _AviaryMarkPainter extends CustomPainter {
-  const _AviaryMarkPainter({required this.color});
+class _BirdcagePainter extends CustomPainter {
+  const _BirdcagePainter({required this.color, required this.simplified});
 
   final Color color;
+  final bool simplified;
 
-  // The glyph from docs/design/aviary-redesign.figcraft (Header / Brand /
-  // Mark), in its 28x28 tile coordinates.
-  static final Path _glyph = Path()
-    ..fillType = PathFillType.evenOdd
-    ..moveTo(0.181, 19.656)
-    ..lineTo(6.015, 1.231)
-    ..cubicTo(6.322, 0.31, 7.397, -0.304, 8.318, 0.157)
-    ..cubicTo(8.625, 0.31, 8.932, 0.617, 9.086, 0.924)
-    ..lineTo(14.92, 19.656)
-    ..cubicTo(15.227, 20.577, 14.613, 21.498, 13.692, 21.652)
-    ..cubicTo(12.924, 21.805, 12.156, 21.345, 11.849, 20.577)
-    ..lineTo(10.007, 14.435)
-    ..lineTo(5.094, 14.435)
-    ..lineTo(3.251, 20.577)
-    ..cubicTo(2.944, 21.498, 2.023, 21.959, 1.102, 21.652)
-    ..cubicTo(0.181, 21.345, -0.28, 20.423, 0.181, 19.656)
-    ..close()
-    ..moveTo(6.015, 11.365)
-    ..lineTo(9.086, 11.365)
-    ..lineTo(7.55, 6.145)
+  // Geometry from the person's SVGs, in a 256x256 box.
+  static final Path _cage = Path()
+    ..moveTo(54, 192)
+    ..lineTo(54, 130)
+    ..arcToPoint(const Offset(202, 130), radius: const Radius.circular(74))
+    ..lineTo(202, 192)
+    ..lineTo(128, 228)
+    ..close();
+  static final Path _bars = Path()
+    ..moveTo(91, 210)
+    ..lineTo(91, 130)
+    ..arcToPoint(const Offset(128, 56), radius: const Radius.elliptical(37, 74))
+    ..moveTo(165, 210)
+    ..lineTo(165, 130)
+    ..arcToPoint(
+      const Offset(128, 56),
+      radius: const Radius.elliptical(37, 74),
+      clockwise: false,
+    );
+  static final Path _keyhole = Path()
+    ..moveTo(119, 138.72)
+    ..arcToPoint(
+      const Offset(137, 138.72),
+      radius: const Radius.circular(14),
+      largeArc: true,
+    )
+    ..lineTo(142, 180)
+    ..lineTo(128, 187)
+    ..lineTo(114, 180)
     ..close();
 
   @override
   void paint(Canvas canvas, Size size) {
+    Paint stroke(double width) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+
     canvas
       ..save()
-      ..scale(size.width / 28)
-      ..translate(6.5, 3.127)
-      ..drawPath(_glyph, Paint()..color = color)
+      ..scale(size.width / 256)
+      // The mark sits at 80% of the tile, centred, like the app icon.
+      ..translate(25.6, 25.6)
+      ..scale(0.8)
+      ..drawCircle(const Offset(128, 38), 12, stroke(simplified ? 20 : 12))
+      ..drawPath(_cage, stroke(simplified ? 24 : 14));
+    if (!simplified) canvas.drawPath(_bars, stroke(12));
+    canvas
+      ..drawPath(_keyhole, Paint()..color = color)
       ..restore();
   }
 
   @override
-  bool shouldRepaint(covariant _AviaryMarkPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _BirdcagePainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.simplified != simplified;
 }
 
 class AviaryBrandLockup extends StatelessWidget {
