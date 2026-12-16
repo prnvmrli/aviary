@@ -9,6 +9,13 @@ All notable changes to this repository are documented in this file.
 - Upgraded to Flutter 3.47.8 and Dart 3.13.7.
 - Migrated database driver to `package:postgres` v3 with `NamedQuery` parameterized execution.
 - Removed legacy Google OAuth upload client, static download token, and `unpub_auth` package.
+- Redesigned `aviary_web` ("field register" identity, see `docs/design/identity-brief.md`): lichen paper, ink and one goldfinch accent; Schibsted Grotesk and IBM Plex Mono bundled as assets (no runtime font fetch); register tables in place of cards; light and dark; phone layouts below 720px; the birdcage mark and favicon.
+- Package list: customers see "Your access" (Active, Requested, Request access) with All / My access / Can request tabs; tab, sort and page changes reload in place.
+- Package detail: the install command uses the registry's own address (it was hard-coded to `pub.aviary.dev`) and never wraps mid-URL.
+- Header: desktop account menu with Sign out; the Admin badge shows the real pending count; `/` focuses search from anywhere.
+- Tokens: revoking asks for confirmation. Sign-in: show/hide password.
+- `GET /webapi/packages` returns each package's `access` and the tab `counts` for signed-in customers, with an optional `access=active|requestable` filter. It never widens what a customer can see, rejects an unknown `access` value with 400, and caps `size` at 100.
+- READMEs rewritten with a working local quick start.
 
 ## 2026-04-09
 
