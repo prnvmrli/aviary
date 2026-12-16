@@ -1,0 +1,33 @@
+// Exported from docs/design/aviary-redesign.figcraft (variable.export dart). Reference only.
+abstract final class Aviary { // Light
+  static const colorPaper = Color(0xFFEEF2EF);
+  static const colorLeaf = Color(0xFFFFFFFF);
+  static const colorInk = Color(0xFF14212B);
+  static const colorMossInk = Color(0xFF5B6B66);
+  static const colorRule = Color(0x1F14212B);
+  static const colorGoldfinch = Color(0xFFE8B520);
+  static const colorOnGoldfinch = Color(0xFF14212B);
+  static const colorKingfisher = Color(0xFF0F6F80);
+  static const colorRust = Color(0xFFA8402B);
+  static const colorMoss = Color(0xFF3E7D4F);
+  static const colorCommandBg = Color(0xFF14212B);
+  static const colorCommandFg = Color(0xFFEEF2EF);
+  static const colorGoldfinchHover = Color(0xFFD6A514);
+  static const colorFocus = Color(0xFF14212B);
+}
+abstract final class AviaryDark {
+  static const colorPaper = Color(0xFF10181F);
+  static const colorLeaf = Color(0xFF18232C);
+  static const colorInk = Color(0xFFE4EAE6);
+  static const colorMossInk = Color(0xFF8FA19B);
+  static const colorRule = Color(0x1FE4EAE6);
+  static const colorGoldfinch = Color(0xFFE8B520);
+  static const colorOnGoldfinch = Color(0xFF14212B);
+  static const colorKingfisher = Color(0xFF5BB8C6);
+  static const colorRust = Color(0xFFE07A62);
+  static const colorMoss = Color(0xFF6FBF84);
+  static const colorCommandBg = Color(0xFF0A1016);
+  static const colorCommandFg = Color(0xFFE4EAE6);
+  static const colorGoldfinchHover = Color(0xFFF0C43E);
+  static const colorFocus = Color(0xFFE4EAE6);
+}

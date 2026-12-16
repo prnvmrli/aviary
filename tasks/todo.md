@@ -1,26 +1,16 @@
-# Implementation Plan: pre-ship follow-ups
-
-Source: follow-up list from PR #1 review (6 items).
-
-## Architecture Decisions
-- No new deps, no new tables. Access-request idempotency via a partial unique index + `WHERE status='pending'`.
-- Security headers via one shelf middleware. CSP skipped (Flutter web CSP needs tuning; add when deploying behind a known origin). CORS `*` kept: no credentials sent.
-- Rate limit: opt-in `--trust-proxy` flag; X-Forwarded-For is only read when set. Postgres-backed counter skipped until multi-instance deploys.
-
-## Task List (worker → files)
-- [x] T1 beagle: hide `uploaders` in package detail from non-dev/admin (`app.dart`)
-- [x] T2 beagle: security-header middleware (`app.dart`)
-- [x] T6 beagle: `trustProxy` for client IP + login rate limit (`app.dart`, `bin/aviary.dart` after T3)
-- [x] T3 corgi: no default DB creds in server; seed refuses non-localhost (`bin/*.dart`, docs)
-- [x] T4 collie: access requests atomic + idempotent (`postgresql_token_store.dart`)
-- [x] T5 collie: real `total_packages`, drop fake storage/uptime (`postgresql_token_store.dart`, `aviary_web` admin)
-
-## Checkpoint: Complete
-- [x] `fvm dart run melos analyze` clean; server + web tests pass
-- [x] ponytail-review on every diff; audit (touches auth + concurrency)
-
-## Risks
-| Risk | Mitigation |
-|---|---|
-| Existing duplicate pending rows block the unique index | Migration dedupes (keep newest) before `CREATE UNIQUE INDEX` |
-| Workers share one Postgres test DB | Each runs only its own test files; rerun on cross-talk |
+# aviary_web redesign — see tasks/plan.md for scope and done-when
+- [x] T1 tokens, fonts, theme (collie) d20f4a7 + 3f84485
+- [x] T2 shared primitives + strings (collie) 5b60ac1 + 664ca6f
+- [x] T3 shell (collie) 24f5a17 + 4b586e2
+- [x] Checkpoint A: review + person checks shell (b8b8dde density fix)
+- [x] T4 package list (collie) 09df1e8 + 2619241
+- [x] T5 package detail (collie) d67417c + eab8fe5 + 3b722d8
+- [x] T6 admin operations (corgi) d21a7ac + 6a9dd13
+- [x] T7 tokens (corgi) dea0afe + e3b473d
+- [x] T8 login (corgi) 4a0409d + fc58f19
+- [x] T11 server access status (collie) 347ea59 + 74be756 + dfb1446 (heeler audit: DoS fixed)
+- [x] T12 web Your access column and tabs (collie) 25d3d81 + 394ab9e
+- [x] Checkpoint B: person approved (fixes: password eye 34fa19f, account menu 1d1b33c + 74f45fb, in-place list reload faafd06)
+- [x] T9 cleanup, footer, polish, 320/720 sweep (5f7c69f aef614e dab9f54 72ee75c fc8f977)
+- [x] T10 README rewrite (root, server, web, aws) + real screenshots
+- [x] T13 birdcage mark, Aviary tokens, everywhere

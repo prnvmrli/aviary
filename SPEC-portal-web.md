@@ -29,23 +29,20 @@ Deliver the Aviary Administrative Portal and customer governance experience, imp
 
 ---
 
-## 2. Stitch Design System Contract Adherence
+## 2. Visual Identity ("field register")
 
-Per `AVIARY_UI_SYSTEM_CONTRACT.md` and Stitch Screens 4A (`3b41c2c140644058b848c392381d6f3f`) and 4B (`525baee611874230b51496a41b9b84b0`):
-- **Light Mode Surface Standard:**
-  - Canvas: `#F8FAFC` (`bg-slate-50`).
-  - Cards & Containers: Solid pure white `#FFFFFF` (`bg-white`) with `1px` border `#E2E8F0` (`border-slate-200`) and subtle elevation shadow.
-- **Dark Mode Surface Standard (Inviolable Solid Card Rule):**
-  - Canvas: `#0F172A` (`bg-slate-900`).
-  - Cards & Containers: Solid opaque dark slate `#1E293B` (`bg-slate-800`) with `1px` border `#334155` (`border-slate-700`).
-  - Inner Request/Row Cards: `#0B1329` / `#0F172A` with border `#1E293B` / `#334155`.
-  - **Zero Wireframes:** Never use transparent or translucent hollow cards against the dark background.
-- **Typography:**
-  - Monospace font `JetBrains Mono` for package names, code tokens, and metrics.
-  - Sans-serif `Geist` / default system sans-serif for UI labels, headers, and descriptions.
-- **Button Standards:**
-  - Primary button: Solid Indigo `#4F46E5`, hover `#4338CA`, text white, rounded-lg (`8px`), font-weight 600.
-  - Secondary button: Slate surface `#F1F5F9` (light) / `#1E293B` (dark), border `#E2E8F0` / `#334155`, text `#334155` / `#E2E8F0`.
+The Stitch contract (slate + indigo, Geist + JetBrains Mono) is retired. The source of truth is now:
+- `docs/design/identity-brief.md`: tokens, type, shape, responsive rules, motion and states.
+- `docs/design/aviary-redesign.figcraft`: approved mocks (desktop light/dark, phone, "States & motion" board). PNG exports are in `docs/design/mocks/`.
+- `docs/design/aviary_tokens.dart.txt`: colour tokens exported from the figcraft variables.
+
+Summary:
+- **Colour:** lichen paper canvas, white leaf surfaces, ink text, a single goldfinch accent (one primary action per view, text on it is always ink), kingfisher links, rust for errors/decline, moss for success. Dark mode uses the paired values.
+- **Type:** Schibsted Grotesk for all UI (13/15/18/24/36), IBM Plex Mono for code only (install command, versions, tokens). Fonts are bundled assets, not fetched at runtime. Sentence case, no all-caps labels.
+- **Shape:** radius 0 for register rows, 4 for inputs/buttons, 10 for panels. 1px ink rule at 12% for borders. Shadow only on menus and dialogs.
+- **Focus:** 2px ink ring (goldfinch fails 3:1 as a ring).
+- **Motion:** press 0.97 in 120ms ease-out; copy crossfade 150ms; menus 180ms; row collapse 200ms; no animation for `/`, tabs, theme toggle or navigation; reduced motion keeps fades only.
+- **Responsive:** below ~720px the header collapses to mark/search/menu, rows stack, and the install panel moves above the tabs.
 
 ---
 
@@ -96,6 +93,10 @@ Per `AVIARY_UI_SYSTEM_CONTRACT.md` and Stitch Screens 4A (`3b41c2c140644058b848c
    - `GET /admin/subscriptions` (lists active subscriptions).
 
 ---
+
+
+#### Per-user access on the package list (added with the redesign)
+`GET /webapi/packages` returns `access` (`active` | `requested` | `none`) per package and `counts {all, active, requestable}` for logged-in customers only, plus an optional `access=active|requestable` filter. Access follows the same rules as the download gate (`hasActiveEntitlement`, including `'*'` subscriptions). Filters and counts never widen the customer's visibility (catalog only). `size` is capped at 100. See `tasks/plan.md` T11.
 
 ## 4. Frontend Architecture (`aviary_web`)
 
