@@ -210,6 +210,46 @@ void main() {
     expect(find.text('login page'), findsOneWidget);
   });
 
+  testWidgets(
+    'account disc shows the ink focus ring only with keyboard focus',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          TopHeader(
+            authSession: _FakeAuthSession(
+              loggedIn: true,
+              name: 'sarah.chen@acme.com',
+              role: 'customer',
+            ),
+            searchQuery: null,
+            onSearch: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      const ring = ValueKey('account_focus_ring');
+      expect(find.byKey(ring), findsNothing);
+
+      Focus.of(tester.element(find.text('S'))).requestFocus();
+      await tester.pump();
+      await tester.pump(); // focus applies in a microtask; rebuild next frame
+
+      expect(find.byKey(ring), findsOneWidget);
+    },
+  );
+
   testWidgets('signed-in admin header fits at 760px without overflow', (
     tester,
   ) async {

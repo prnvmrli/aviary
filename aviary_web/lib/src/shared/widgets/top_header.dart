@@ -718,49 +718,90 @@ class _AccountMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final initial = email.isEmpty ? '?' : email[0].toUpperCase();
-    return PopupMenuButton<void>(
-      key: const ValueKey('account_menu_button'),
-      tooltip: email,
-      offset: const Offset(0, 40),
-      color: p.leaf,
-      elevation: 8,
-      shadowColor: p.ink.withValues(alpha: 0.25),
-      constraints: const BoxConstraints.tightFor(width: 264),
-      menuPadding: const EdgeInsets.all(8),
-      popUpAnimationStyle: AnimationStyle(
-        duration: const Duration(milliseconds: 180),
-        curve: const Cubic(0.23, 1, 0.32, 1),
+    final theme = Theme.of(context);
+    // No Material grey overlays or ripple on the disc: keyboard focus shows
+    // the brief's 2px ink ring instead.
+    return Theme(
+      data: theme.copyWith(
+        focusColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
       ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: p.rule),
-      ),
-      itemBuilder: (_) => [
-        PopupMenuItem<void>(
-          enabled: false,
-          padding: const EdgeInsets.all(12),
-          child: _AccountIdentity(email: email, role: role),
+      child: PopupMenuButton<void>(
+        key: const ValueKey('account_menu_button'),
+        tooltip: email,
+        offset: const Offset(0, 40),
+        color: p.leaf,
+        elevation: 8,
+        shadowColor: p.ink.withValues(alpha: 0.25),
+        constraints: const BoxConstraints.tightFor(width: 264),
+        menuPadding: const EdgeInsets.all(8),
+        popUpAnimationStyle: AnimationStyle(
+          duration: const Duration(milliseconds: 180),
+          curve: const Cubic(0.23, 1, 0.32, 1),
         ),
-        const PopupMenuDivider(height: 9),
-        PopupMenuItem<void>(
-          height: 36,
-          onTap: onSignOut,
-          child: const _SignOutLabel(),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: p.rule),
         ),
-      ],
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: p.ink, shape: BoxShape.circle),
-        child: Text(
-          initial,
-          style: TextStyle(
-            fontFamily: kUiFontFamily,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: p.paper,
+        itemBuilder: (_) => [
+          PopupMenuItem<void>(
+            enabled: false,
+            padding: const EdgeInsets.all(12),
+            child: _AccountIdentity(email: email, role: role),
           ),
+          const PopupMenuDivider(height: 9),
+          PopupMenuItem<void>(
+            height: 36,
+            onTap: onSignOut,
+            child: const _SignOutLabel(),
+          ),
+        ],
+        child: Builder(
+          builder: (context) {
+            final showRing =
+                Focus.of(context).hasFocus &&
+                FocusManager.instance.highlightMode ==
+                    FocusHighlightMode.traditional;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: p.ink,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    initial,
+                    style: TextStyle(
+                      fontFamily: kUiFontFamily,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: p.paper,
+                    ),
+                  ),
+                ),
+                if (showRing)
+                  Positioned(
+                    key: const ValueKey('account_focus_ring'),
+                    left: -4,
+                    top: -4,
+                    right: -4,
+                    bottom: -4,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: p.focus, width: 2),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );

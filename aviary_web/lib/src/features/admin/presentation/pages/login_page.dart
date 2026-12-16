@@ -51,7 +51,7 @@ class _LoginPageState extends State<LoginPage> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 360),
+                constraints: const BoxConstraints(maxWidth: 380),
                 child: BlocBuilder<LoginCubit, LoginState>(
                   builder: (context, state) {
                     final cubit = context.read<LoginCubit>();
@@ -61,7 +61,7 @@ class _LoginPageState extends State<LoginPage> {
                       children: [
                         const Align(
                           alignment: Alignment.centerLeft,
-                          child: AviaryLogoMark(size: 40, borderRadius: 8),
+                          child: AviaryLogoMark(size: 44),
                         ),
                         const SizedBox(height: 20),
                         Text(
@@ -80,7 +80,7 @@ class _LoginPageState extends State<LoginPage> {
                           l10n.signInSubtitle,
                           style: TextStyle(
                             fontFamily: kUiFontFamily,
-                            fontSize: 13,
+                            fontSize: 15,
                             height: 1.45,
                             color: p.mossInk,
                           ),
@@ -176,7 +176,7 @@ class _LoginPageState extends State<LoginPage> {
                           l10n.signInHelp,
                           style: TextStyle(
                             fontFamily: kUiFontFamily,
-                            fontSize: 13,
+                            fontSize: 15,
                             height: 1.45,
                             color: p.mossInk,
                           ),

@@ -1,12 +1,12 @@
 import 'package:aviary_web/src/core/theme/aviary_theme.dart';
 import 'package:flutter/material.dart';
 
-/// Origami "A" mark: ink on goldfinch, no gradient or shadow.
+/// The "A" mark: ink on goldfinch, no gradient or shadow. Drawn from the
+/// mock's 28px tile (radius 25%), so the glyph fills it the same way.
 class AviaryLogoMark extends StatelessWidget {
-  const AviaryLogoMark({this.size = 32, this.borderRadius = 8, super.key});
+  const AviaryLogoMark({this.size = 32, super.key});
 
   final double size;
-  final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -16,14 +16,9 @@ class AviaryLogoMark extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: p.goldfinch,
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: BorderRadius.circular(size * 0.25),
       ),
-      child: Center(
-        child: CustomPaint(
-          size: Size(size * 0.58, size * 0.58),
-          painter: _AviaryMarkPainter(color: p.onGoldfinch),
-        ),
-      ),
+      child: CustomPaint(painter: _AviaryMarkPainter(color: p.onGoldfinch)),
     );
   }
 }
@@ -33,59 +28,36 @@ class _AviaryMarkPainter extends CustomPainter {
 
   final Color color;
 
+  // The glyph from docs/design/aviary-redesign.figcraft (Header / Brand /
+  // Mark), in its 28x28 tile coordinates.
+  static final Path _glyph = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(0.181, 19.656)
+    ..lineTo(6.015, 1.231)
+    ..cubicTo(6.322, 0.31, 7.397, -0.304, 8.318, 0.157)
+    ..cubicTo(8.625, 0.31, 8.932, 0.617, 9.086, 0.924)
+    ..lineTo(14.92, 19.656)
+    ..cubicTo(15.227, 20.577, 14.613, 21.498, 13.692, 21.652)
+    ..cubicTo(12.924, 21.805, 12.156, 21.345, 11.849, 20.577)
+    ..lineTo(10.007, 14.435)
+    ..lineTo(5.094, 14.435)
+    ..lineTo(3.251, 20.577)
+    ..cubicTo(2.944, 21.498, 2.023, 21.959, 1.102, 21.652)
+    ..cubicTo(0.181, 21.345, -0.28, 20.423, 0.181, 19.656)
+    ..close()
+    ..moveTo(6.015, 11.365)
+    ..lineTo(9.086, 11.365)
+    ..lineTo(7.55, 6.145)
+    ..close();
+
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = size.width / 24.0;
-
-    // Stylized sharp A origami glyph
-    final mainPath = Path();
-    mainPath.moveTo(12.0 * scale, 2.5 * scale);
-    mainPath.lineTo(3.5 * scale, 20.0 * scale);
-    mainPath.lineTo(7.8 * scale, 20.0 * scale);
-    mainPath.lineTo(9.5 * scale, 15.8 * scale);
-    mainPath.lineTo(14.5 * scale, 15.8 * scale);
-    mainPath.lineTo(16.2 * scale, 20.0 * scale);
-    mainPath.lineTo(20.5 * scale, 20.0 * scale);
-    mainPath.close();
-
-    // Inner cutout
-    mainPath.moveTo(12.0 * scale, 8.0 * scale);
-    mainPath.lineTo(13.8 * scale, 12.8 * scale);
-    mainPath.lineTo(10.2 * scale, 12.8 * scale);
-    mainPath.close();
-
-    final paintMain = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    canvas.drawPath(mainPath, paintMain);
-
-    // Origami feather accent
-    final accentPath = Path();
-    accentPath.moveTo(12.0 * scale, 5.0 * scale);
-    accentPath.cubicTo(
-      15.0 * scale,
-      8.0 * scale,
-      18.0 * scale,
-      10.0 * scale,
-      20.0 * scale,
-      10.5 * scale,
-    );
-    accentPath.cubicTo(
-      18.5 * scale,
-      12.0 * scale,
-      16.5 * scale,
-      12.8 * scale,
-      14.5 * scale,
-      13.0 * scale,
-    );
-    accentPath.close();
-
-    final paintAccent = Paint()
-      ..color = color.withValues(alpha: 0.72)
-      ..style = PaintingStyle.fill;
-
-    canvas.drawPath(accentPath, paintAccent);
+    canvas
+      ..save()
+      ..scale(size.width / 28)
+      ..translate(6.5, 3.127)
+      ..drawPath(_glyph, Paint()..color = color)
+      ..restore();
   }
 
   @override
@@ -107,7 +79,7 @@ class AviaryBrandLockup extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        AviaryLogoMark(size: markSize, borderRadius: markSize * 0.25),
+        AviaryLogoMark(size: markSize),
         const SizedBox(width: 10),
         Text(
           'Aviary',
