@@ -20,6 +20,7 @@ class AviaryButton extends StatefulWidget {
     this.expanded = false,
     this.foregroundColor,
     this.padding,
+    this.minHeight = 38,
   });
 
   final String label;
@@ -31,6 +32,10 @@ class AviaryButton extends StatefulWidget {
   final bool expanded;
   final Color? foregroundColor;
   final EdgeInsetsGeometry? padding;
+
+  /// 38 for standalone buttons; inline table actions use 24 (the WCAG
+  /// minimum target) so their label lines up with the text around them.
+  final double minHeight;
 
   @override
   State<AviaryButton> createState() => _AviaryButtonState();
@@ -186,7 +191,7 @@ class _AviaryButtonState extends State<AviaryButton>
           onTapCancel: () => _setPressed(false),
           onTap: _enabled ? widget.onPressed : null,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 38),
+            constraints: BoxConstraints(minHeight: widget.minHeight),
             padding: effectivePadding,
             decoration: BoxDecoration(
               color: bg,

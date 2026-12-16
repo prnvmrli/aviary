@@ -701,22 +701,29 @@ class _PackageListPageState extends State<PackageListPage> {
       );
     }
 
-    return AviaryButton(
-      label: l10n.requestAccess,
-      variant: AviaryButtonVariant.text,
-      foregroundColor: p.kingfisher,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      onPressed: () async {
-        final messenger = ScaffoldMessenger.of(context);
-        final ok = await context.read<PackageListCubit>().requestAccess(
-          packageName: package.name,
-        );
-        if (!ok) {
-          messenger.showSnackBar(
-            SnackBar(content: Text(l10n.requestSubmitFailed)),
+    // Hug the label at the cell's start, like "Active" and "Requested".
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      child: AviaryButton(
+        label: l10n.requestAccess,
+        variant: AviaryButtonVariant.text,
+        foregroundColor: p.kingfisher,
+        // Inline with the other access states: no inset, 24px target.
+        padding: EdgeInsets.zero,
+        minHeight: 24,
+        onPressed: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          final ok = await context.read<PackageListCubit>().requestAccess(
+            packageName: package.name,
           );
-        }
-      },
+          if (!ok) {
+            messenger.showSnackBar(
+              SnackBar(content: Text(l10n.requestSubmitFailed)),
+            );
+          }
+        },
+      ),
     );
   }
 

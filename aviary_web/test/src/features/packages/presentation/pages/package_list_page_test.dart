@@ -13,6 +13,7 @@ import 'package:aviary_web/src/features/packages/presentation/pages/package_list
 import 'package:aviary_web/src/shared/widgets/register_row.dart';
 import 'package:aviary_web/src/shared/widgets/top_header.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -120,6 +121,14 @@ Widget _wrap(Widget child) {
 }
 
 void main() {
+  // Alignment checks need real glyph widths, not the 1em-per-glyph test font.
+  setUpAll(() async {
+    final loader = FontLoader('Schibsted Grotesk')
+      ..addFont(rootBundle.load('assets/fonts/SchibstedGrotesk-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/SchibstedGrotesk-Medium.ttf'));
+    await loader.load();
+  });
+
   final samplePackages = [
     ListApiPackage(
       'aviary_core',
@@ -454,6 +463,52 @@ void main() {
       expect(find.text('Requested'), findsNothing);
     },
   );
+
+  testWidgets('Request access lines up with the other Your access states', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      _wrap(
+        PackageListPage(
+          authSession: _MockAuthSession(loggedIn: true, role: 'customer'),
+          packagesRepository: _MockPackagesRepository(
+            ListApi(2, [
+              ListApiPackage(
+                'a_pkg',
+                'A.',
+                const [],
+                '1.0.0',
+                DateTime(2026),
+                access: 'none',
+              ),
+              ListApiPackage(
+                'b_pkg',
+                'B.',
+                const [],
+                '1.0.0',
+                DateTime(2026),
+                access: 'active',
+              ),
+            ], counts: ListAccessCounts(all: 2, active: 1, requestable: 1)),
+          ),
+          page: 0,
+          searchQuery: null,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final header = tester.getTopLeft(find.text('Your access')).dx;
+    expect(tester.getTopLeft(find.text('Request access')).dx, header);
+    // The label starts on the row's first line, like "Active" (within 4px).
+    final requestTop = tester.getTopLeft(find.text('Request access')).dy;
+    final versionTop = tester.getTopLeft(find.text('1.0.0').first).dy;
+    expect((requestTop - versionTop).abs(), lessThanOrEqualTo(4));
+  });
 
   group('customer tab switch', () {
     List<ListApiPackage> customerPackages() => [
