@@ -44,7 +44,34 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
     return 'http://localhost:8080';
   }
 
-  int _selectedTab = 0; // 0: Readme, 1: Versions, 2: Changelog
+  int _selectedTab = 0;
+
+  String _installCommand(
+    BuildContext context,
+    String name, {
+    required double textWidth,
+  }) {
+    final urlLine = '  --hosted-url $_hostedUrl';
+    if (_monoWidth(context, urlLine) <= textWidth) {
+      return 'dart pub add $name \\\n$urlLine';
+    }
+    return 'dart pub add $name \\\n  --hosted-url \\\n  $_hostedUrl';
+  }
+
+  double _monoWidth(BuildContext context, String text) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: const TextStyle(fontFamily: kMonoFontFamily, fontSize: 13),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+  // 0: Readme, 1: Versions, 2: Changelog
 
   void _search(BuildContext context, String value) {
     final query = value.trim();
@@ -377,9 +404,6 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
     final p = context.palette;
     final l10n = context.l10n;
 
-    final command = isCompact
-        ? 'dart pub add ${package.name} \\\n  --hosted-url \\\n  $_hostedUrl'
-        : 'dart pub add ${package.name} \\\n  --hosted-url $_hostedUrl';
     final copyCommand = 'dart pub add ${package.name} --hosted-url $_hostedUrl';
     final uploader = package.uploaders.isNotEmpty
         ? package.uploaders.first
@@ -400,14 +424,25 @@ class _PackageDetailPageState extends State<PackageDetailPage> {
             ),
           ),
           const SizedBox(height: 14),
-          CommandBlock(
-            command: command,
-            copyText: copyCommand,
-            copyLabel: l10n.copyCommand,
-            copiedLabel: l10n.copied,
-            copyFailedLabel: l10n.copyFailed,
-            showPrompt: true,
-            expandButton: isCompact,
+          // Two lines only when "--hosted-url <url>" fits on one line in the
+          // block's real width; otherwise three, so a long URL never wraps
+          // mid-way (narrow side panel, phones, long hosts).
+          LayoutBuilder(
+            builder: (context, constraints) => CommandBlock(
+              command: _installCommand(
+                context,
+                package.name,
+                // CommandBlock: 16px padding each side, plus the "$ " prompt.
+                textWidth:
+                    constraints.maxWidth - 32 - _monoWidth(context, r'$ '),
+              ),
+              copyText: copyCommand,
+              copyLabel: l10n.copyCommand,
+              copiedLabel: l10n.copied,
+              copyFailedLabel: l10n.copyFailed,
+              showPrompt: true,
+              expandButton: isCompact,
+            ),
           ),
           const SizedBox(height: 16),
           _buildAccessState(context, package, accessRequested),

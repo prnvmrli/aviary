@@ -333,6 +333,8 @@ class _PackageListPageState extends State<PackageListPage> {
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: _selectedSort,
+          // Phones: fill the row and truncate rather than overflow.
+          isExpanded: isCompact,
           icon: Icon(Icons.expand_more, size: 16, color: p.mossInk),
           style: TextStyle(
             fontFamily: kUiFontFamily,
@@ -365,18 +367,19 @@ class _PackageListPageState extends State<PackageListPage> {
     if (isCompact) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          filterBar,
-          const SizedBox(height: 10),
-          Align(alignment: Alignment.centerLeft, child: sortDropdown),
-        ],
+        children: [filterBar, const SizedBox(height: 10), sortDropdown],
       );
     }
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.center,
-      children: [filterBar, sortDropdown],
+      // The tabs flex (and wrap) so they never push the sort off the row.
+      children: [
+        Flexible(child: filterBar),
+        const SizedBox(width: 16),
+        sortDropdown,
+      ],
     );
   }
 

@@ -477,43 +477,48 @@ class _AdminOperationsPageState extends State<AdminOperationsPage> {
         horizontal: isCompact ? 0 : 4,
         vertical: 18,
       ),
-      child: isCompact
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                textBlock,
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(child: tierSelect),
-                    const SizedBox(width: 12),
-                    Expanded(child: durationSelect),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(child: approveButton),
-                    const SizedBox(width: 12),
-                    declineButton,
-                  ],
-                ),
-              ],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: textBlock),
-                const SizedBox(width: 24),
-                tierSelect,
-                const SizedBox(width: 8),
-                durationSelect,
-                const SizedBox(width: 12),
-                approveButton,
-                const SizedBox(width: 4),
-                declineButton,
-              ],
-            ),
+      // Stack the selects and buttons whenever the row itself is narrow
+      // (narrow desktop, 200% zoom), not only on phones.
+      child: LayoutBuilder(
+        builder: (context, constraints) =>
+            isCompact || constraints.maxWidth < 760
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  textBlock,
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(child: tierSelect),
+                      const SizedBox(width: 12),
+                      Expanded(child: durationSelect),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(child: approveButton),
+                      const SizedBox(width: 12),
+                      declineButton,
+                    ],
+                  ),
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: textBlock),
+                  const SizedBox(width: 24),
+                  tierSelect,
+                  const SizedBox(width: 8),
+                  durationSelect,
+                  const SizedBox(width: 12),
+                  approveButton,
+                  const SizedBox(width: 4),
+                  declineButton,
+                ],
+              ),
+      ),
     );
   }
 

@@ -552,4 +552,38 @@ void main() {
       expect(find.text('nxt_chart'), findsNothing);
     });
   });
+
+  testWidgets(
+    'PackageListPage (customer) lays out at 320 and 720px, light and dark',
+    (tester) async {
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      for (final width in [320.0, 720.0]) {
+        for (final brightness in Brightness.values) {
+          tester.view.physicalSize = Size(width, 1000);
+          tester.view.devicePixelRatio = 1.0;
+          tester.platformDispatcher.platformBrightnessTestValue = brightness;
+          await tester.pumpWidget(
+            _wrap(
+              PackageListPage(
+                key: ValueKey('$width-$brightness'),
+                authSession: _MockAuthSession(loggedIn: true, role: 'customer'),
+                packagesRepository: _MockPackagesRepository(
+                  ListApi(
+                    3,
+                    samplePackages,
+                    counts: ListAccessCounts(all: 3, active: 1, requestable: 1),
+                  ),
+                ),
+                page: 0,
+                searchQuery: null,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: '$width $brightness');
+        }
+      }
+    },
+  );
 }

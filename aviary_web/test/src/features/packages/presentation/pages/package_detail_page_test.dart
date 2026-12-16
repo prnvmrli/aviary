@@ -10,6 +10,7 @@ import 'package:aviary_web/src/shared/widgets/command_block.dart';
 import 'package:aviary_web/src/shared/widgets/panel.dart';
 import 'package:aviary_web/src/shared/widgets/register_row.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -76,6 +77,14 @@ Widget _wrap(Widget child) {
 }
 
 void main() {
+  // The install command picks its line breaks by measuring IBM Plex Mono, so
+  // load the real font instead of the test font (every glyph 1em wide).
+  setUpAll(() async {
+    final loader = FontLoader('IBM Plex Mono')
+      ..addFont(rootBundle.load('assets/fonts/IBMPlexMono-Regular.ttf'));
+    await loader.load();
+  });
+
   final sampleSubscribed = WebapiDetailView(
     'analytics_engine',
     '2.4.0',
@@ -281,4 +290,60 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'narrow desktop side panel breaks the command onto 3 lines, not mid-URL',
+    (tester) async {
+      tester.view.physicalSize = const Size(720, 1100);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        _wrap(
+          PackageDetailPage(
+            authSession: _MockAuthSession(loggedIn: true, role: 'customer'),
+            packagesRepository: _MockPackagesRepository(sampleSubscribed),
+            name: 'analytics_engine',
+            version: '2.4.0',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'dart pub add analytics_engine \\\n  --hosted-url \\\n  http://localhost:8080',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('PackageDetailPage lays out at 320 and 720px, light and dark', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    for (final width in [320.0, 720.0]) {
+      for (final brightness in Brightness.values) {
+        tester.view.physicalSize = Size(width, 1000);
+        tester.view.devicePixelRatio = 1.0;
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await tester.pumpWidget(
+          _wrap(
+            PackageDetailPage(
+              key: ValueKey('$width-$brightness'),
+              authSession: _MockAuthSession(loggedIn: true, role: 'customer'),
+              packagesRepository: _MockPackagesRepository(sampleSubscribed),
+              name: 'analytics_engine',
+              version: '2.4.0',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$width $brightness');
+      }
+    }
+  });
 }
